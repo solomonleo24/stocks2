@@ -1,0 +1,443 @@
+"""SQLite storage for fundamental analysis and valuation data.
+
+Handles table creation, upserting fundamental data from SEC 10-K filings,
+querying stored records, tracking ingestion metadata, and persisting
+DCF/FCF valuation results.
+
+Each fundamental record is uniquely identified by (ticker, fiscal_year_end).
+Each valuation record is uniquely identified by (ticker, scenario, horizon, method).
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Optional
+
+from src.fundamentals import Fundamental
+from src.fundamentals.valuation import ValuationSummary
+
+
+DB_NAME = "stocks.db"
+
+
+class FundamentalsStorage:
+    """Persist extracted fundamentals to SQLite.
+
+    Args:
+        sqlite_path: Path to the SQLite database file. Defaults to data/stocks.db.
+    """
+
+    def __init__(self, sqlite_path: Optional[str] = None) -> None:
+        self._sqlite_path = Path(sqlite_path) if sqlite_path else self._default_sqlite_path()
+        self._init_sqlite()
+
+    @staticmethod
+    def _default_sqlite_path() -> Path:
+        return Path("data") / DB_NAME
+
+    def _init_sqlite(self) -> None:
+        """Create tables if they don't exist."""
+        self._sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            conn.executescript("""
+                CREATE TABLE IF NOT EXISTS fundamentals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL,
+                    company_name TEXT,
+                    cik TEXT,
+                    fiscal_year_end TEXT,
+                    filing_date TEXT,
+                    period_end_date TEXT,
+                    revenue REAL,
+                    net_income REAL,
+                    operating_income REAL,
+                    free_cash_flow REAL,
+                    total_debt REAL,
+                    cash_and_equivalents REAL,
+                    total_assets REAL,
+                    stockholders_equity REAL,
+                    eps_diluted REAL,
+                    gross_margin REAL,
+                    operating_margin REAL,
+                    net_margin REAL,
+                    roa REAL,
+                    roe REAL,
+                    roic REAL,
+                    current_ratio REAL,
+                    quick_ratio REAL,
+                    debt_to_equity REAL,
+                    debt_to_assets REAL,
+                    asset_turnover REAL,
+                    fcf_margin REAL,
+                    fcf_conversion REAL,
+                    capex_pct_revenue REAL,
+                    business_description_text TEXT,
+                    risk_factors_text TEXT,
+                    management_discussion_text TEXT,
+                    stored_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(ticker, fiscal_year_end)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_fundamentals_ticker ON fundamentals(ticker);
+                CREATE INDEX IF NOT EXISTS idx_fundamentals_fiscal_year ON fundamentals(fiscal_year_end);
+                CREATE INDEX IF NOT EXISTS idx_fundamentals_filing_date ON fundamentals(filing_date);
+
+                CREATE TABLE IF NOT EXISTS fundamental_metadata (
+                    key TEXT PRIMARY KEY,
+                    value TEXT,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+
+                CREATE TABLE IF NOT EXISTS valuation_results (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL,
+                    company_name TEXT,
+                    current_price REAL,
+                    scenario TEXT NOT NULL,
+                    horizon INTEGER NOT NULL,
+                    method TEXT NOT NULL,
+                    enterprise_value REAL,
+                    equity_value REAL,
+                    fair_value_per_share REAL,
+                    upside_percent REAL,
+                    wacc_percent REAL,
+                    terminal_value REAL,
+                    eps_cagr_percent REAL,
+                    projections_json TEXT,
+                    result_json TEXT,
+                    stored_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(ticker, scenario, horizon, method)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_valuation_ticker ON valuation_results(ticker);
+                CREATE INDEX IF NOT EXISTS idx_valuation_scenario ON valuation_results(scenario);
+                CREATE INDEX IF NOT EXISTS idx_valuation_horizon ON valuation_results(horizon);
+            """)
+
+    def upsert_fundamental(self, fundamental: Fundamental) -> int:
+        """Insert or update a fundamental record.
+
+        Upserts based on the unique constraint (ticker, fiscal_year_end).
+        The Fundamental dataclass fields are flattened into individual columns.
+
+        Args:
+            fundamental: The Fundamental object to store.
+
+        Returns:
+            Number of rows affected (1 = inserted or replaced).
+        """
+        f = fundamental
+        fin = f.financials
+        prof = f.profitability
+        solv = f.solvency
+        eff = f.efficiency
+        cfq = f.cash_flow_quality
+
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            cursor = conn.execute("""
+                INSERT INTO fundamentals (
+                    ticker, company_name, cik, fiscal_year_end,
+                    filing_date, period_end_date,
+                    revenue, net_income, operating_income, free_cash_flow,
+                    total_debt, cash_and_equivalents, total_assets, stockholders_equity,
+                    eps_diluted,
+                    gross_margin, operating_margin, net_margin, roa, roe, roic,
+                    current_ratio, quick_ratio, debt_to_equity, debt_to_assets,
+                    asset_turnover, fcf_margin, fcf_conversion, capex_pct_revenue,
+                    business_description_text, risk_factors_text, management_discussion_text
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ticker, fiscal_year_end) DO UPDATE SET
+                    company_name = excluded.company_name,
+                    cik = excluded.cik,
+                    fiscal_year_end = excluded.fiscal_year_end,
+                    filing_date = excluded.filing_date,
+                    period_end_date = excluded.period_end_date,
+                    revenue = excluded.revenue,
+                    net_income = excluded.net_income,
+                    operating_income = excluded.operating_income,
+                    free_cash_flow = excluded.free_cash_flow,
+                    total_debt = excluded.total_debt,
+                    cash_and_equivalents = excluded.cash_and_equivalents,
+                    total_assets = excluded.total_assets,
+                    stockholders_equity = excluded.stockholders_equity,
+                    eps_diluted = excluded.eps_diluted,
+                    gross_margin = excluded.gross_margin,
+                    operating_margin = excluded.operating_margin,
+                    net_margin = excluded.net_margin,
+                    roa = excluded.roa,
+                    roe = excluded.roe,
+                    roic = excluded.roic,
+                    current_ratio = excluded.current_ratio,
+                    quick_ratio = excluded.quick_ratio,
+                    debt_to_equity = excluded.debt_to_equity,
+                    debt_to_assets = excluded.debt_to_assets,
+                    asset_turnover = excluded.asset_turnover,
+                    fcf_margin = excluded.fcf_margin,
+                    fcf_conversion = excluded.fcf_conversion,
+                    capex_pct_revenue = excluded.capex_pct_revenue,
+                    business_description_text = excluded.business_description_text,
+                    risk_factors_text = excluded.risk_factors_text,
+                    management_discussion_text = excluded.management_discussion_text,
+                    stored_at = CURRENT_TIMESTAMP
+            """, (
+                f.ticker,
+                f.company_name,
+                f.cik,
+                f.fiscal_year_end,
+                f.filing_date,
+                f.period_end_date,
+                fin.revenue,
+                fin.net_income,
+                fin.operating_income,
+                fin.free_cash_flow,
+                fin.total_debt,
+                fin.cash_and_cash_equivalents,
+                fin.total_assets,
+                fin.stockholders_equity,
+                fin.eps_diluted,
+                prof.gross_margin,
+                prof.operating_margin,
+                prof.net_margin,
+                prof.roa,
+                prof.roe,
+                prof.roic,
+                solv.current_ratio,
+                solv.quick_ratio,
+                solv.debt_to_equity,
+                solv.debt_to_assets,
+                eff.asset_turnover,
+                cfq.fcf_margin,
+                cfq.fcf_conversion,
+                cfq.capex_pct_revenue,
+                f.business_description_text,
+                f.risk_factors_text,
+                f.management_discussion_text,
+            ))
+            conn.commit()
+            return cursor.rowcount
+
+    def query(
+        self,
+        ticker: Optional[str] = None,
+        year: Optional[str] = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Query stored fundamentals.
+
+        Args:
+            ticker: Filter by ticker symbol.
+            year: Filter by fiscal year end (e.g., "2024").
+            limit: Maximum results to return.
+
+        Returns:
+            List of dicts with all stored fields.
+        """
+        conditions: list[str] = []
+        params: list = []
+
+        if ticker:
+            conditions.append("ticker = ?")
+            params.append(ticker.upper())
+
+        if year:
+            conditions.append("fiscal_year_end = ?")
+            params.append(year)
+
+        where = " AND ".join(conditions) if conditions else "1=1"
+        query = f"SELECT * FROM fundamentals WHERE {where} ORDER BY filing_date DESC LIMIT ?"
+        params.append(limit)
+
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(query, params).fetchall()
+            return [dict(row) for row in rows]
+
+    def update_metadata(self, key: str, value: str) -> None:
+        """Update ingestion metadata.
+
+        Args:
+            key: Metadata key.
+            value: Metadata value.
+        """
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO fundamental_metadata (key, value) VALUES (?, ?)",
+                (key, value),
+            )
+            conn.commit()
+
+    def get_metadata(self) -> dict:
+        """Retrieve ingestion metadata.
+
+        Returns:
+            Dict of metadata key-value pairs.
+        """
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            rows = conn.execute("SELECT * FROM fundamental_metadata").fetchall()
+            return {row[0]: row[1] for row in rows}
+
+    def get_total_count(self) -> int:
+        """Return total number of fundamental records in the database."""
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            return conn.execute("SELECT COUNT(*) FROM fundamentals").fetchone()[0]
+
+    def save_valuation_summary(self, summary: ValuationSummary) -> int:
+        """Save a ValuationSummary to the database.
+
+        Stores one row per (scenario, horizon, method) combination.
+        Full DCFResult data is stored as JSON in result_json.
+        Key fields are also stored as individual columns for querying.
+
+        Args:
+            summary: ValuationSummary to persist
+
+        Returns:
+            Total number of rows affected
+        """
+        total = 0
+        for scenario_name, horizons in summary.scenarios.items():
+            for horizon_str, methods in horizons.items():
+                horizon = int(horizon_str)
+                for method, result in methods.items():
+                    total += self._upsert_valuation_row(
+                        summary.ticker,
+                        summary.company_name,
+                        summary.current_price,
+                        scenario_name,
+                        horizon,
+                        method,
+                        result,
+                    )
+        return total
+
+    def _upsert_valuation_row(
+        self,
+        ticker: str,
+        company_name: str,
+        current_price: float,
+        scenario: str,
+        horizon: int,
+        method: str,
+        result: object,
+    ) -> int:
+        """Insert or update a single valuation result row.
+
+        Args:
+            ticker: Stock ticker symbol
+            company_name: Company display name
+            current_price: Current stock price
+            scenario: Scenario name (bear/base/bull)
+            horizon: Projection horizon in years
+            method: Valuation method (dcf/fcf_multiple)
+            result: DCFResult object
+
+        Returns:
+            Number of rows affected
+        """
+        result_dict = result.to_dict() if hasattr(result, "to_dict") else result
+
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            cursor = conn.execute("""
+                INSERT INTO valuation_results (
+                    ticker, company_name, current_price, scenario, horizon, method,
+                    enterprise_value, equity_value, fair_value_per_share,
+                    upside_percent, wacc_percent, terminal_value, eps_cagr_percent,
+                    projections_json, result_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(ticker, scenario, horizon, method) DO UPDATE SET
+                    company_name = excluded.company_name,
+                    current_price = excluded.current_price,
+                    enterprise_value = excluded.enterprise_value,
+                    equity_value = excluded.equity_value,
+                    fair_value_per_share = excluded.fair_value_per_share,
+                    upside_percent = excluded.upside_percent,
+                    wacc_percent = excluded.wacc_percent,
+                    terminal_value = excluded.terminal_value,
+                    eps_cagr_percent = excluded.eps_cagr_percent,
+                    projections_json = excluded.projections_json,
+                    result_json = excluded.result_json,
+                    stored_at = CURRENT_TIMESTAMP
+            """, (
+                ticker,
+                company_name,
+                current_price,
+                scenario,
+                horizon,
+                method,
+                result_dict.get("enterprise_value"),
+                result_dict.get("equity_value"),
+                result_dict.get("fair_value_per_share"),
+                result_dict.get("upside_percent"),
+                result_dict.get("wacc_percent"),
+                result_dict.get("terminal_value"),
+                result_dict.get("eps_cagr_percent"),
+                json.dumps(result_dict.get("projections", [])),
+                json.dumps(result_dict),
+            ))
+            conn.commit()
+            return cursor.rowcount
+
+    def query_valuation(
+        self,
+        ticker: Optional[str] = None,
+        scenario: Optional[str] = None,
+        horizon: Optional[int] = None,
+        method: Optional[str] = None,
+        limit: int = 100,
+    ) -> list[dict]:
+        """Query stored valuation results.
+
+        Args:
+            ticker: Filter by ticker symbol.
+            scenario: Filter by scenario (bear/base/bull).
+            horizon: Filter by projection horizon in years.
+            method: Filter by method (dcf/fcf_multiple).
+            limit: Maximum results to return.
+
+        Returns:
+            List of dicts with all stored valuation fields plus parsed JSON.
+        """
+        conditions: list[str] = []
+        params: list = []
+
+        if ticker:
+            conditions.append("ticker = ?")
+            params.append(ticker.upper())
+        if scenario:
+            conditions.append("scenario = ?")
+            params.append(scenario)
+        if horizon is not None:
+            conditions.append("horizon = ?")
+            params.append(horizon)
+        if method:
+            conditions.append("method = ?")
+            params.append(method)
+
+        where = " AND ".join(conditions) if conditions else "1=1"
+        query = f"SELECT * FROM valuation_results WHERE {where} ORDER BY stored_at DESC LIMIT ?"
+        params.append(limit)
+
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(query, params).fetchall()
+            results = []
+            for row in rows:
+                d = dict(row)
+                if d.get("projections_json"):
+                    d["projections"] = json.loads(d.pop("projections_json"))
+                else:
+                    d["projections"] = []
+                if d.get("result_json"):
+                    d["result"] = json.loads(d.pop("result_json"))
+                else:
+                    d["result"] = {}
+                results.append(d)
+            return results
+
+    def get_total_valuation_count(self) -> int:
+        """Return total number of valuation result records in the database."""
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            return conn.execute("SELECT COUNT(*) FROM valuation_results").fetchone()[0]
