@@ -34,7 +34,7 @@ class LlamaCppConfig(BaseModel):
         description="Base URL of the llama-cpp OpenAI-compatible server",
     )
     model: str = Field(
-        default="/Users/sully/models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf",
+        default="/Users/sully/models/qwen2.5-7b/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
         description="GGUF model path for the local llama-cpp server",
     )
     api_key: str = Field(
@@ -86,7 +86,7 @@ class Settings(BaseModel):
                 model=os.environ.get("GROQ_MODEL", "llama-3.3-70b-versatile"),
             ),
             llama_cpp=LlamaCppConfig(
-                base_url=os.environ.get("LLAMA_CPP_BASE_URL", "http://localhost:8081/v1"),
+                base_url=os.environ.get("LLAMA_CPP_BASE_URL", "http://localhost:8080/v1"),
                 api_key=os.environ.get("LLAMA_CPP_API_KEY", "no-key-required"),
                 model=os.environ.get("LLAMA_CPP_MODEL", "/Users/sully/models/qwen2.5-3b/qwen2.5-3b-instruct-q4_k_m.gguf"),
             ),
