@@ -203,3 +203,308 @@ data/stocks.db          # new tables: screened_universe, setup_events, trade_dec
   neighbor) — start with z-buckets, demand plateau behavior.
 - Qwen4-35B context/JSON reliability check before writing final prompts
   (35B MoE UD-Q4_K_M via llama-server; verify structured-output behavior).
+
+---
+
+# Approved Sketch — First Workflow Pseudocode (sketch phase, 2026-02)
+
+## Scope of "the very first workflow"
+
+**In:** units 2, 3, 4, 5, 6, 9, 10, 11, 12 + CLI.
+**Deferred:** #7/#8 (setup library — replaced by a prior-stats stub),
+#13/#14 (scoring + replay CLIs — but state carries `as_of`/`replay` now so
+replay is a thin CLI later).
+
+## Codebase findings that changed plan assumptions
+
+| Plan unit | Status found during sketch |
+|---|---|
+| #1 `screened_universe` | ✅ **Done** — `src/screening/storage.py` (`ScreenedUniverseStorage.get_latest()`), full screener in `src/screening/`. Intake just reads it. |
+| #3/#4 Sensor registry + `SetupSnapshot` | ❌ Missing — `BaseStrategy` has `fit/predict/bands_snapshot/band_level`, but no snapshot dataclass or registry. |
+| #7/#8 Setup library + base rates | ❌ Missing entirely. |
+| v5 strategy config | ✅ Frozen in `scripts/step_common.py` `FROZEN_SPEC`: `window_years=5.0, buy_below_sigma=2.5, sell_above_sigma=2.0, require_ema_reclaim=True, stop_below_sigma=None`. |
+| `LlamaServerManager` (create-agent skill) | ⚠️ **Doesn't exist** — `daily_prep` takes `--base-url`/`--model` flags instead. trade_desk CLI follows the daily_prep pattern + a preflight health check. |
+
+## Key trade-offs decided
+
+1. **Base rates (EV=None is a first-class outcome):** without `setup_events`,
+   `quant_node` can't produce real `p`. Per the plan, base rates are never an
+   LLM guess, so v1 ships a `StaticPriorsProvider` returning
+   `status=insufficient_data` + caveat; `ev=None` flows to the LLM with
+   *"base rates not yet mined — size conservatively."* The `BaseRateProvider`
+   protocol means the mining CLI drops in later with zero workflow changes.
+   Hardcoding optimistic priors was rejected — it would fabricate confidence.
+2. **daily_prep reuse:** import its valuation helpers directly
+   (`get_cached_or_fresh`, `ValuationMultiples`, `EarningsPower`) rather than
+   extracting a shared module now (resolves the plan's open item — extract is
+   a later refactor once the shape is proven).
+3. **Decline-cause classification runs on Server B (Qwen2.5-7B)** — short
+   classification prompt; only reason/verdict need Server A (Qwen4-35B).
+4. **DISTRESS gate is deterministic** — enforced in `verdict_node` code, not
+   left to the LLM ("blocks entry regardless of signal" per plan).
+
+## File layout
+
+```
+src/agents/trade_desk/
+├── __init__.py
+├── state.py        # TradeDeskState + result dataclasses
+├── workflow.py     # build_workflow() — sequential StateGraph (daily_prep template)
+├── nodes.py        # intake / strategy / fundamental / quant / reason / verdict / journal
+├── prompts.py      # DECLINE_CAUSE (Server B), REASON + VERDICT (Server A)
+├── tools.py        # formatters + JSON parse-guard + LLM retry helper (from daily_prep)
+├── cli.py + __main__.py
+
+src/signals/
+├── base.py         # + SetupSnapshot dataclass, SensorProtocol, BaseRateProvider protocol
+└── sensors.py      # registry; v1 registers log_regression_bands @ v5 frozen config
+```
+
+## State & dataclasses (`state.py`)
+
+```python
+class TradeDeskState(TypedDict, total=False):
+    run_date: str                      # today
+    as_of: str | None                  # replay cutoff (None = live/today)
+    tickers: list[str]
+    candidates: dict[str, Candidate]   # ticker -> (screening_reason, source, score)
+    windows: dict[str, PriceWindow]    # ticker -> (dates[], closes[]) filtered ≤ as_of
+    snapshots: dict[str, list[SetupSnapshot]]
+    fundamentals: dict[str, FundamentalAssessment]
+    quant_cases: dict[str, QuantCase]
+    reasoning: dict[str, ReasoningResult]
+    verdicts: dict[str, TradeDeskVerdict]
+    base_url_a: str; model_name_a: str   # Server A — Qwen4-35B (reason/verdict)
+    base_url_b: str; model_name_b: str   # Server B — Qwen2.5-7B (decline cause)
+    db_path: str
+    replay: bool                        # fundamentals marked advisory
+    errors: Annotated[list, _merge_errors]
+
+@dataclass
+class Candidate:  ticker, screening_reason, source, screen_score
+
+@dataclass
+class FundamentalAssessment:
+    ticker
+    decline_cause: str        # FLOW | DISTRESS | UNCLEAR
+    evidence: list[str]       # cited strings, e.g. "gross margin -4pp y/y"
+    dcf_fair_value: float|None
+    valuation_summary: str    # raw_summary-style line for prompts
+    news_summary: str         # finnhub headlines digest
+    advisory: bool            # True in replay mode (today's data ≠ as-of)
+
+@dataclass
+class BaseRateStats:
+    status: str               # "ok" | "insufficient_data"
+    n: int; p_target: float|None; horizon_days: int|None
+    median_mfe_pct: float|None; median_mae_pct: float|None
+
+@dataclass
+class QuantCase:
+    ticker; price; sensor_id
+    upside_targets: dict[str, float]   # {"+1σ": …, "+2σ": …, "dcf": …}
+    p_success: float|None; ev: float|None
+    size_hint_pct: float|None
+    caveats: list[str]
+    distress_blocked: bool
+
+@dataclass
+class TradeDeskVerdict:
+    ticker; action; conviction: float
+    target: float|None; stop: float|None; size_hint_pct: float|None
+    rationale: str; cited_inputs: list[str]
+```
+
+## `src/signals/base.py` — additions
+
+```python
+@dataclass
+class SetupSnapshot:
+    sensor_id: str; ticker: str; as_of_date: str; price: float
+    action: Action                    # from predict()
+    z_score: float                    # (log(price) − log_line) / sigma
+    sigma: float; slope: float
+    ema_state: str                    # "above" | "below"
+    line: float; lower_buy: float; upper_sell: float
+    targets: dict[str, float]         # {"+1σ": band_level(1), "+2σ": band_level(2)}
+    distance_to_trigger_pct: float    # (price − lower_buy) / price
+
+class SensorProtocol(Protocol):       # structural — BaseStrategy subclasses qualify
+    strategy_id: str
+    def fit(t, Technical): ...
+    def predict(price) -> Action: ...
+    def snapshot(ticker, as_of_date, price) -> SetupSnapshot: ...
+
+class BaseRateProvider(Protocol):
+    def query(features: dict) -> BaseRateStats: ...
+```
+
+## `src/signals/sensors.py` — registry
+
+```python
+_SENSORS: dict[str, Callable[[], BaseStrategy]] = {}
+
+def register(sensor_id):  # decorator
+    def deco(factory): _SENSORS[sensor_id] = factory; return factory
+    return deco
+
+def get(sensor_id) -> BaseStrategy: return _SENSORS[sensor_id]()
+def list_ids() -> list[str]: ...
+
+@register("log_regression_bands")
+def _bands_v5():
+    # mirrors FROZEN_SPEC in scripts/step_common.py — keep in sync (comment cites it)
+    return LogRegressionBandsStrategy(window_years=5.0, buy_below_sigma=2.5,
+                                      sell_above_sigma=2.0, require_ema_reclaim=True,
+                                      stop_below_sigma=None)
+
+DEFAULT_SENSORS = ["log_regression_bands"]
+```
+
+`snapshot()` on `LogRegressionBandsStrategy` (added alongside `predict`):
+reuses already-fitted state — `z = (log(price) − line[-1]) / sigma`,
+`ema_state` from `close[-1] vs ema_latest`, targets from existing
+`band_level()`. ~15 lines, no new math.
+
+## `workflow.py` — sequential chain (daily_prep template)
+
+```
+START → intake → strategy → fundamental → quant → reason → verdict → journal → END
+```
+
+## `nodes.py` — per node
+
+```python
+def intake_node(state):
+    # tickers already resolved by CLI (--tickers OR ScreenedUniverseStorage.get_latest())
+    for t in tickers:
+        rows = get_technical_or_fetch(t, db_path)          # SQLite cache + Yahoo fallback
+        if as_of: rows = [r for r in rows if r["date"] <= as_of]   # no-lookahead window
+        windows[t] = PriceWindow(dates, closes)
+    # errors on fetch failure → skip ticker, continue batch
+
+def strategy_node(state):
+    for t, window in windows:
+        snaps = []
+        for sensor_id in enabled_sensors:
+            s = sensors.get(sensor_id)
+            try:
+                s.fit(Technical.from_raw(...))               # fit on data ≤ t−1
+                snaps.append(s.snapshot(t, as_of, window.closes[-1]))
+            except ValueError:                                # insufficient history
+                errors.append((t, f"{sensor_id}: {e}"))
+        snapshots[t] = snaps                                  # may be empty → verdict HOLD
+
+def fundamental_node(state):
+    for t in tickers:
+        fund = get_cached_or_fresh(t)                         # daily_prep helper (import)
+        valuation = ValuationSummary.from_fundamental(...)    # DCF base fair value
+        earnings = EarningsPower.from_ticker(...)             # peak-EPS indicator
+        news = get_company_news(t, days=10, max_results=15)   # finnhub, format via tools.py
+        # deterministic evidence lines: margin trend, FCF trend, debt, TTM vs 5y EPS
+        evidence = _build_evidence(fund, earnings)
+        cause = _llm_classify(Server B, DECLINE_CAUSE_PROMPT, evidence + news,
+                              fallback="UNCLEAR")             # short prompt — 7B is fine
+        fundamentals[t] = FundamentalAssessment(..., advisory=state.replay)
+
+def quant_node(state):
+    for t in tickers:
+        snap = pick_actionable(snapshots[t])                  # prefer non-HOLD; else max |z|
+        if snap is None: caveats=["no sensor signal"]; continue
+        br = BaseRateProvider().query(features=snap_features(snap))   # v1: insufficient_data
+        upside = {**snap.targets, "dcf": fund.dcf_fair_value if present}
+        if fund.decline_cause == "DISTRESS":
+            distress_blocked = True; ev = None; size = 0.0
+            caveats.append("DISTRESS decline cause — entry blocked regardless of signal")
+        else:
+            ev = br.p*upside_primary − (1−br.p)*mae_downside if br.status=="ok" else None
+            size = vol_target_size(realized_vol, ev) if ev else None
+            if br.status != "ok": caveats.append("base rates unmined — EV unavailable")
+        quant_cases[t] = QuantCase(...)                       # pure Python, deterministic
+
+def reason_node(state):                                        # Server A :8080
+    for t:
+        prompt = format_reason_input(quant, fund, snap)        # tools.py, numbers only
+        out = _llm_with_retry(url_a, model_a, REASON_PROMPT, fallback=None, max_retries=2)
+        reasoning[t] = ReasoningResult(narrative=out.text, flags=out.get("flags", []))
+        # retry on empty output; on total failure → narrative="(reasoning unavailable)"
+
+def verdict_node(state):                                       # Server A, structured JSON
+    for t:
+        resp = _llm_with_retry(url_a, model_a, VERDICT_PROMPT, fallback=HOLD_FALLBACK)
+        parsed = _parse_llm_json(resp)                          # daily_prep pattern
+        if not parsed or parsed["action"] not in {BUY,SELL,HOLD,SELL_ALL}:
+            verdict = HOLD fallback + caveat "unparseable verdict"
+        # DISTRESS hard gate (deterministic, not LLM):
+        # cause==DISTRESS ∧ action==BUY → HOLD
+        verdicts[t] = TradeDeskVerdict(...)
+
+def journal_node(state):
+    CREATE TABLE IF NOT EXISTS trade_decisions(
+        id INTEGER PK, run_date, as_of, ticker, action, conviction,
+        quant_json, verdict_json, reasoning, errors, scored INTEGER DEFAULT 0)
+    INSERT one row per ticker (full blobs — auditability)
+    write reports/{run_date}_{tickers}.md (verdict + quant case + caveats)
+    print summary table to stdout
+```
+
+## `prompts.py` — shapes
+
+- **DECLINE_CAUSE_SYSTEM** (Server B): *"Classify the cause of this decline as
+  FLOW (sentiment/mechanical selling, fundamentals intact), DISTRESS
+  (deteriorating margins/debt/cashflow), or UNCLEAR. Cite your evidence.
+  Reply JSON: {cause, evidence[]}."*
+- **REASON_SYSTEM** (Server A): trade-desk analyst role; weigh sensor
+  dislocation vs decline cause vs quant case; **may veto a BUY but must cite
+  specific numbers**; no new numbers may be invented.
+- **VERDICT_SYSTEM** (Server A): strict JSON schema
+  `{action, conviction, target_price, stop_loss, size_hint_pct, rationale,
+  cited_inputs[]}`; rationale must reference ≥2 quant inputs; unparseable →
+  HOLD downstream.
+
+## `cli.py`
+
+```
+python -m src.agents.trade_desk [--tickers MCD] [--as-of 2026-07-10]
+                                [--sensors log_regression_bands]
+                                [--base-url-a http://localhost:8080/v1 --model-a <gguf path>]
+                                [--base-url-b http://localhost:8081/v1] [--db data/stocks.db]
+```
+
+- No `--tickers` → read `ScreenedUniverseStorage.get_latest()`; `--as-of`
+  implies `replay=True`.
+- Preflight: `GET {url}/v1/models` on both servers; fail fast with
+  "run scripts/start_servers.sh" message (since `LlamaServerManager` doesn't
+  exist).
+- Model A default = full GGUF path from `start_servers.sh`
+  (create-agent pitfall #2).
+
+## Edge cases handled
+
+1. **No snapshots** (young ticker / fetch failure) → verdict HOLD with
+   caveat, not an exception.
+2. **DISTRESS gate is deterministic** — enforced in `verdict_node` code.
+3. **`as_of` windowing** lives in `intake_node`, so replay (unit 14) reuses
+   everything; fundamentals get `advisory=True`.
+4. **EV=None is a first-class outcome** — prompts instruct the LLM to demand
+   higher conviction when base rates are missing.
+5. **Errors accumulate, never abort** the batch (daily_prep pattern),
+   surfaced in journal + report.
+
+## Rough edges flagged for implement
+
+- ⚠️ `create-agent` and `run-agent` skills both reference
+  `src.agents.server_manager` which **doesn't exist** — worth fixing
+  separately; v1 works around it with CLI flags + preflight.
+- ⚠️ v5 config is duplicated (registry vs `step_common.py`) —
+  cross-referenced by comment; a shared frozen-config import is a later
+  cleanup.
+- ⚠️ Without base rates, every v1 EV is None. **Recommendation: build unit 7
+  (setup library mining) immediately after this workflow's first replay**,
+  since walk-forward entry events are already produced by the backtest engine.
+
+## Ready for implementation
+
+Sketch approved 2026-02. Next step: `implement` skill, building in order —
+`signals/base.py` additions → `sensors.py` → `state.py` → `workflow.py` →
+`nodes.py` (+ prompts/tools) → `cli.py` → tests per the plan's Testing section.
