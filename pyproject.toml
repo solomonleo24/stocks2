@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Autonomous stock trading agent"
 requires-python = ">=3.12"
 dependencies = [
+    "backtesting>=0.3.3",
     "edgartools>=5.58.0",
     "yfinance>=0.2.31",
     "sentence-transformers>=2.2.2",
@@ -23,6 +24,7 @@ dependencies = [
     "PyPDF2>=3.0.0",
     "fastmcp>=1.0.0",
     "playwright>=1.40.0",
+    "finnhub-python>=2.4.20",
 ]
 
 [project.optional-dependencies]

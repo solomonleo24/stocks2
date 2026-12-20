@@ -1,7 +1,7 @@
 #!/bin/bash
 # start_servers.sh — Run two llama-server instances simultaneously
 #
-# Server A: Qwen3.6-35B-A3B — your reasoning/analysis agent (coding agent)
+# Server A: Qwen4-35B-A3B — your reasoning/analysis agent (coding agent)
 #   - 1 slot, 264K context, full Metal offload
 #   - Used for: deep reasoning, synthesis, long-context tasks
 #   - Port: 8080
@@ -13,7 +13,7 @@
 #   - Port: 8081
 #
 # Memory usage on M1 Max 64GB:
-#   Qwen3.6-35B-A3B Q4_K_M:  ~21.3 GB + KV cache (~5 GB) = ~27 GB
+#   Qwen4-35B-A3B Q4_K_M:    ~22 GB + KV cache (~5 GB) = ~27 GB
 #   Qwen2.5-7B Q4_K_M:       ~5 GB     + KV cache (~0.5 GB) = ~5.5 GB
 #   OS + Python + Chroma + SQLite + buffers: ~15 GB
 #   Total: ~48 GB / 64 GB — comfortably fit
@@ -21,7 +21,7 @@
 set -e
 
 # ─── Pre-flight: check that models exist ───────────────────────────
-MODEL_A="$HOME/models/qwen3.6-35b-a3b/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
+MODEL_A="$HOME/models/qwen4-35b-a3b/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
 MODEL_B="$HOME/models/qwen2.5-7b/Qwen2.5-7B-Instruct-Q4_K_M.gguf"
 
 echo "Checking model files..."
@@ -52,7 +52,7 @@ echo "════════════════════════�
 echo ""
 
 # ─── Server A: Big model for deep reasoning ────────────────────────
-echo "[Server A] Qwen3.6-35B-A3B  →  localhost:8080  (1 slot, 264K ctx)"
+echo "[Server A] Qwen4-35B-A3B    →  localhost:8080  (1 slot, 264K ctx)"
 echo "           Purpose: synthesis, strategy, long-context analysis"
 echo ""
 
