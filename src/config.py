@@ -65,6 +65,15 @@ class DatabaseConfig(BaseModel):
     )
 
 
+class FinnhubConfig(BaseModel):
+    """Finnhub API configuration for company/market news."""
+
+    api_key: str = Field(
+        default="",
+        description="Finnhub API key (get one at finnhub.io)",
+    )
+
+
 class Settings(BaseModel):
     """Application settings loaded from environment variables."""
 
@@ -72,6 +81,7 @@ class Settings(BaseModel):
     llama_cpp: LlamaCppConfig = Field(default_factory=LlamaCppConfig)
     edgar: EdgarConfig = Field(default_factory=EdgarConfig)
     database: DatabaseConfig = Field(default_factory=DatabaseConfig)
+    finnhub: FinnhubConfig = Field(default_factory=FinnhubConfig)
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -96,6 +106,9 @@ class Settings(BaseModel):
             database=DatabaseConfig(
                 chroma_path=os.environ.get("CHROMA_PATH", "data/chroma"),
                 sqlite_path=os.environ.get("SQLITE_PATH", "data/stocks.db"),
+            ),
+            finnhub=FinnhubConfig(
+                api_key=os.environ.get("FINNHUB_API_KEY", ""),
             ),
         )
 
