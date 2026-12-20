@@ -22,7 +22,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
 from src.config import settings
-from src.ingest.technical_storage import TechnicalStorage
+from src.ingest.technical_storage import TechnicalStorage, get_technical_or_fetch
 
 from . import prompts as p
 from .state import (
@@ -42,6 +42,7 @@ from .tools import (
     format_technical_summary,
     format_verdict_input,
 )
+from src.finnhub_news import get_company_news
 
 logger = logging.getLogger(__name__)
 
@@ -245,7 +246,7 @@ def technical_node(state: DailyState) -> dict:
         try:
             from src.technical.dataclass import TechnicalRaw, Technical
 
-            raw_rows = TechnicalStorage(db_path).query_range(ticker)
+            raw_rows = get_technical_or_fetch(ticker, db_path)
             if not raw_rows:
                 raise ValueError(f"No technical data for {ticker}")
 
@@ -355,25 +356,97 @@ def fundamental_node(state: DailyState) -> dict:
                 current_price = 100.0  # fallback — won't affect relative scores much
                 logger.warning("Using fallback price %.2f for %s", current_price, ticker)
 
+            # Step 2b: Sanity check on extracted financials
+            try:
+                sanity = fund.financials.sanity_check(current_price=current_price)
+                if not sanity["valid"]:
+                    for warn in sanity["warnings"]:
+                        logger.warning("Fundamental sanity check [%s]: %s", ticker, warn)
+                        errors.append((ticker.upper(), f"sanity: {warn}"))
+            except Exception as e:
+                logger.warning("Sanity check failed for %s: %s", ticker, e)
+
             # Step 3: Compute multiples and valuation
             multiples = ValuationMultiples.from_fundamental(fund, current_price)
             valuation = ValuationSummary.from_fundamental(fund, current_price)
 
-            # Build a more informative summary from multiples
+            # Step 4: Extract EPS and FCF DCF valuations from scenarios
+            eps_fv_base = None
+            eps_upside_base = None
+            fcf_fv_base = None
+            fcf_upside_base = None
+            eps_bear_fv = None
+            eps_bull_fv = None
+            fcf_yield_val = multiples.fcf_yield
+
+            if hasattr(valuation, 'scenarios') and 'base' in valuation.scenarios:
+                base_eps = valuation.scenarios.get('base', {}).get('eps')
+                if base_eps and hasattr(base_eps, 'fair_value_per_share'):
+                    eps_fv_base = base_eps.fair_value_per_share
+                    eps_upside_base = base_eps.upside_percent * 100
+
+                base_fcf = valuation.scenarios.get('base', {}).get('fcf')
+                if base_fcf and hasattr(base_fcf, 'fair_value_per_share'):
+                    fcf_fv_base = base_fcf.fair_value_per_share
+                    fcf_upside_base = base_fcf.upside_percent * 100
+
+            if hasattr(valuation, 'scenarios') and 'bear' in valuation.scenarios:
+                bear_eps = valuation.scenarios.get('bear', {}).get('eps')
+                if bear_eps and hasattr(bear_eps, 'fair_value_per_share'):
+                    eps_bear_fv = bear_eps.fair_value_per_share
+
+            if hasattr(valuation, 'scenarios') and 'bull' in valuation.scenarios:
+                bull_eps = valuation.scenarios.get('bull', {}).get('eps')
+                if bull_eps and hasattr(bull_eps, 'fair_value_per_share'):
+                    eps_bull_fv = bull_eps.fair_value_per_share
+
+            # Build a comprehensive summary from multiples and DCF valuations
             pe_text = f"P/E={multiples.pe_ratio:.1f}" if multiples.pe_ratio else "P/E=N/A"
             ev_text = f"EV/EBITDA={multiples.ev_ebitda:.1f}" if multiples.ev_ebitda else ""
-            fcf_text = f"FCF Yield={multiples.fcf_yield:.1%}" if multiples.fcf_yield else ""
-            gap_text = ""
-            # Get DCF gap from valuation scenarios
-            if hasattr(valuation, 'scenarios') and 'base' in valuation.scenarios:
-                base_eps = valuation.scenarios['base'].get('eps')
-                if base_eps and hasattr(base_eps, 'fair_value_per_share'):
-                    gap = (base_eps.fair_value_per_share - current_price) / current_price * 100
-                    gap_text = f"DCF gap={gap:+.1f}%"
+            fcf_yield_text = f"FCF Yld={multiples.fcf_yield:.1%}" if multiples.fcf_yield else ""
+
+            # EPS DCF base valuation
+            eps_val_text = ""
+            if eps_fv_base is not None:
+                eps_gap = (eps_fv_base - current_price) / current_price * 100
+                eps_val_text = f"EPS-DCF=${eps_fv_base:.2f}({eps_gap:+.0f}%)"
+
+            # FCF DCF base valuation
+            fcf_val_text = ""
+            if fcf_fv_base is not None:
+                fcf_gap = (fcf_fv_base - current_price) / current_price * 100
+                fcf_val_text = f"FCF-DCF=${fcf_fv_base:.2f}({fcf_gap:+.0f}%)"
+
+            # Bear/Bull EPS range
+            range_text = ""
+            if eps_bear_fv is not None and eps_bull_fv is not None:
+                range_text = f"EPS-Bear/Bull=${eps_bear_fv:.2f}/${eps_bull_fv:.2f}"
 
             raw_summary = (
-                f"[{ticker.upper()}] {pe_text} | {ev_text} | {fcf_text} | {gap_text}"
+                f"[{ticker.upper()}] {pe_text} | {ev_text} | {fcf_yield_text} | "
+                f"{eps_val_text} {fcf_val_text} | {range_text}"
             ).strip()
+
+            # Step 3.5: Fetch earnings power / historical EPS
+            try:
+                from src.fundamentals.valuation import EarningsPower
+
+                earnings = EarningsPower.from_ticker(ticker.upper(), current_price)
+                ttm_eps_val = earnings.ttm_eps
+                eps_5y_avg_val = earnings.eps_5y_avg
+                ttm_vs_avg_val = earnings.ttm_vs_avg
+                peak_ind = earnings.peak_indicator
+
+                # Add to raw summary if available
+                if ttm_eps_val and eps_5y_avg_val:
+                    raw_summary += f" | TTM-EPS=${ttm_eps_val:.2f} (5y avg=${eps_5y_avg_val:.2f}, {peak_ind})"
+
+            except Exception as e:
+                logger.warning("Earnings power fetch failed for %s: %s", ticker, e)
+                ttm_eps_val = None
+                eps_5y_avg_val = None
+                ttm_vs_avg_val = None
+                peak_ind = "UNKNOWN"
 
             # Step 4: LLM interpretation
             interpretation = _llm_with_retry(
@@ -396,6 +469,17 @@ def fundamental_node(state: DailyState) -> dict:
                 valuation_assessment=interpretation.get("valuation_assessment", "unknown"),
                 valuation_gap_pct=interpretation.get("valuation_gap_pct", 0.0),
                 risk_level=interpretation.get("risk_level", "medium"),
+                base_eps_fair_value=eps_fv_base,
+                base_eps_upside_pct=eps_upside_base,
+                base_fcf_fair_value=fcf_fv_base,
+                base_fcf_upside_pct=fcf_upside_base,
+                bear_eps_fair_value=eps_bear_fv,
+                bull_eps_fair_value=eps_bull_fv,
+                fcf_yield=fcf_yield_val,
+                ttm_eps=ttm_eps_val,
+                eps_5y_avg=eps_5y_avg_val,
+                ttm_vs_avg=ttm_vs_avg_val,
+                peak_indicator=peak_ind,
                 raw_summary=raw_summary,
             )
 
@@ -407,6 +491,17 @@ def fundamental_node(state: DailyState) -> dict:
                 valuation_assessment="unknown",
                 valuation_gap_pct=0.0,
                 risk_level="medium",
+                base_eps_fair_value=None,
+                base_eps_upside_pct=None,
+                base_fcf_fair_value=None,
+                base_fcf_upside_pct=None,
+                bear_eps_fair_value=None,
+                bull_eps_fair_value=None,
+                fcf_yield=None,
+                ttm_eps=None,
+                eps_5y_avg=None,
+                ttm_vs_avg=None,
+                peak_indicator="UNKNOWN",
                 raw_summary=f"{ticker.upper()}: fundamental analysis failed",
             )
             errors.append((ticker.upper(), f"fundamental: {e}"))
@@ -472,17 +567,12 @@ def sentiment_node(state: DailyState) -> dict:
         tech_signal = tech_result.signal if tech_result else "neutral"
         fund_score = fund_result.score if fund_result else 0.5
 
-        # Step 1: DDG news search (3 modes)
-        from src.web_search.searcher import search
-        from src.web_search.models import SearchMode
-
+        # Step 1: Finnhub company news (replaces DDG web search)
         try:
-            news_headlines = search(ticker, SearchMode.HEADLINES, max_results=10)
-            news_analysis = search(ticker, SearchMode.ANALYSIS, max_results=5)
-            investor_comms = search(ticker, SearchMode.INVESTOR_COMMS, max_results=5)
+            finnhub_news = get_company_news(ticker, days=5, max_results=15)
         except Exception as e:
-            logger.warning("News search failed for %s: %s", ticker, e)
-            news_headlines = news_analysis = investor_comms = None
+            logger.warning("Finnhub news failed for %s: %s", ticker, e)
+            finnhub_news = None
 
         # Step 2: Capitol trades
         from src.capitol.stats import get_asset_stats
@@ -496,15 +586,13 @@ def sentiment_node(state: DailyState) -> dict:
         except Exception as e:
             logger.warning("Capitol stats failed for %s: %s", ticker, e)
 
-        # Step 3: Format prompt input
-        headline_hits = news_headlines.hits if news_headlines else []
-        analysis_hits = news_analysis.hits if news_analysis else []
-        ir_hits = investor_comms.hits if investor_comms else []
+        # Step 3: Format prompt input with Finnhub news
+        from src.finnhub_news import format_company_news_for_sentiment
+
+        finnhub_news_text = format_company_news_for_sentiment(finnhub_news) if finnhub_news else "Company news unavailable"
 
         prompt_input = format_sentiment_input(
-            headlines=headline_hits,
-            analysis=analysis_hits,
-            investor_comms=ir_hits,
+            company_news=finnhub_news_text,
             capitol=capitol_stats,
             tech_signal=tech_signal,
             fund_score=fund_score,
@@ -546,6 +634,7 @@ def sentiment_node(state: DailyState) -> dict:
             summary=sentiment.get("summary", "no data"),
             key_catalysts=sentiment.get("key_catalysts", []),
             capitol_net_buys=capitol_net,
+            news_source="finnhub",
             raw_summary=raw_summary,
         )
 
@@ -768,9 +857,45 @@ def output_node(state: DailyState) -> dict:
     for ticker in tickers:
         syn = synthesis.get(ticker)
         vrd = verdict.get(ticker)
+        fund = state.get('fundamentals', {}).get(ticker)
 
         report_lines.extend([
             f"\n## {ticker}",
+            f"\n### Valuation Summary",
+        ])
+
+        # Comprehensive valuation section
+        if fund:
+            # EPS DCF valuations
+            if fund.base_eps_fair_value is not None:
+                eps_gap = fund.base_eps_upside_pct or 0
+                report_lines.append(f"- **EPS DCF (Base)**: ${fund.base_eps_fair_value:.2f} ({eps_gap:+.0f}%)")
+            if fund.bear_eps_fair_value is not None and fund.bull_eps_fair_value is not None:
+                report_lines.append(f"- **EPS DCF (Bear/Bull)**: ${fund.bear_eps_fair_value:.2f} / ${fund.bull_eps_fair_value:.2f}")
+
+            # FCF DCF valuations
+            if fund.base_fcf_fair_value is not None:
+                fcf_gap = fund.base_fcf_upside_pct or 0
+                report_lines.append(f"- **FCF DCF (Base)**: ${fund.base_fcf_fair_value:.2f} ({fcf_gap:+.0f}%)")
+
+            # Multiples
+            if fund.fcf_yield is not None:
+                report_lines.append(f"- **FCF Yield**: {fund.fcf_yield:.1%}")
+
+            # Historical EPS / earnings power
+            if fund.ttm_eps is not None and fund.eps_5y_avg is not None:
+                eps_indicator = "⚠️" if fund.peak_indicator == "HIGH" else "✓" if fund.peak_indicator == "NORMAL" else "⬇"
+                report_lines.append(
+                    f"- **TTM EPS**: ${fund.ttm_eps:.2f} | **5Y Avg EPS**: ${fund.eps_5y_avg:.2f} | "
+                    f"TTM/Avg: {fund.ttm_vs_avg:.1f}x | **{fund.peak_indicator}** {eps_indicator}"
+                )
+
+            report_lines.append(f"- **Assessment**: {fund.valuation_assessment.capitalize()} (gap {fund.valuation_gap_pct:+.1f}%)")
+            report_lines.append(f"- **Fundamental Score**: {fund.score:.0%} | Risk: {fund.risk_level.capitalize()}")
+        else:
+            report_lines.append("- Valuation data unavailable")
+
+        report_lines.extend([
             f"\n### Narrative\n{syn.narrative if syn else 'N/A'}",
             f"\n### Action: {vrd.action if vrd else 'N/A'} | Confidence: {vrd.confidence if vrd else 'N/A'}",
         ])
@@ -802,7 +927,8 @@ def output_node(state: DailyState) -> dict:
     output_dir = __path__[0] if '__path__' in dir() else None
     from pathlib import Path
     output_dir = Path(__file__).parent
-    report_path = output_dir / f"{date_str}.md"
+    tickers_str = "_".join(tickers)
+    report_path = output_dir / f"{tickers_str}_{date_str}.md"
     report_path.write_text("\n".join(report_lines))
     logger.info("Report written to %s", report_path)
 

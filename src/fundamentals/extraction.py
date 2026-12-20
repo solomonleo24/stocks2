@@ -437,7 +437,7 @@ class FundamentalExtractor:
         Returns:
             Fundamental object with all calculated metrics
         """
-        raw = FinancialRaw.from_financials(financials)
+        raw = FinancialRaw.from_financials(financials, ticker=ticker)
 
         # Calculate free cash flow if not directly available
         if raw.free_cash_flow is None and raw.operating_cash_flow is not None:

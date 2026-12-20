@@ -63,7 +63,7 @@ class FinancialRaw:
     previous_period_end: Optional[str] = None  # for ΔWC calculation
 
     @classmethod
-    def from_financials(cls, financials) -> "FinancialRaw":
+    def from_financials(cls, financials, ticker: str = "") -> "FinancialRaw":
         """Extract raw financials from edgar Financials object.
 
         Uses the edgar Financials API (get_* methods and Statement DataFrames)
@@ -71,6 +71,7 @@ class FinancialRaw:
 
         Args:
             financials: edgar Financials object from Company.get_financials()
+            ticker: Stock ticker symbol (for sanity checks).
 
         Returns:
             FinancialRaw instance populated with extracted values
@@ -82,6 +83,10 @@ class FinancialRaw:
             period = financials.period_views[0].get("name", "")
         else:
             period = ""
+
+        # Store ticker for sanity checks
+        instance = cls()
+        instance._ticker = ticker.upper() if ticker else ""
 
         # Helper: extract from get_* methods
         def _get_metric(method_name: str) -> Optional[float]:
@@ -132,7 +137,17 @@ class FinancialRaw:
                 # Handle ambiguous labels (e.g., "Basic" matches both EPS and shares rows).
                 # When labels are identical, use value magnitude to disambiguate:
                 # EPS values are smaller (dollars per share), share counts are larger.
+                # Special handling for EPS: prefer "Continuing Operations" over "Discontinued Operations".
                 if ambiguous and len(candidates) > 1 and ambiguity_role:
+                    if ambiguity_role == "eps":
+                        # Filter out discontinued operations rows first — they're partial EPS
+                        # e.g., "Discontinued Operations, Per Diluted Share" ($0.04) vs
+                        # "Continuing Operations, Per Diluted Share" ($2.61)
+                        non_disc = candidates[~candidates["label"].str.contains("Discontinued", case=False, na=False)]
+                        if len(non_disc) > 1:
+                            candidates = non_disc
+                        elif len(non_disc) == 1:
+                            candidates = non_disc
                     date_cols_for_vals = [c for c in candidates.columns if c not in ["concept", "label", "standard_concept", "level",
                         "abstract", "dimension", "is_breakdown", "dimension_axis", "dimension_member",
                         "dimension_member_label", "dimension_label", "balance", "weight",
@@ -265,56 +280,145 @@ class FinancialRaw:
         if balance_sheet is not None:
             st_debt, lt_debt = _extract_total_debt(balance_sheet)
 
-        return cls(
-            # Income statement
-            revenue=_get_metric("get_revenue"),
-            cost_of_revenue=_from_statement(income_stmt, "Cost of Sales") or _from_statement(income_stmt, "Cost of goods"),
-            gross_profit=_from_statement(income_stmt, "Gross margin"),
-            operating_expenses=_from_statement(income_stmt, "Total operating expenses"),
-            research_and_development=_from_statement(income_stmt, "Research and development"),
-            selling_general_and_administrative=_from_statement(income_stmt, "Selling, general and administrative"),
-            operating_income=_get_metric("get_operating_income"),
-            interest_expense=None,  # Not directly available via get_*; would need detailed parsing
-            interest_income=None,  # Same as above
-            pretax_income=_from_statement(income_stmt, "Income before provision") or _from_statement(income_stmt, "Income before income taxes"),
-            income_tax_expense=_from_statement(income_stmt, "Provision for income taxes"),
-            effective_tax_rate=None,  # Calculated from pretax and tax expense below
-            net_income=_get_metric("get_net_income"),
-            eps_basic=_from_statement(income_stmt, "Basic (in dollars per share)", ["Basic", "EPS", "Earnings per share"], ambiguous=True, ambiguity_role="eps"),
-            eps_diluted=_from_statement(income_stmt, "Diluted (in dollars per share)", ["Diluted", "Diluted EPS"], ambiguous=True, ambiguity_role="eps"),
-            weighted_average_shares_basic=_from_statement(income_stmt, "Basic (in shares)", ["Basic", "Basic shares"], ambiguous=True, ambiguity_role="shares"),
-            weighted_average_shares_diluted=_from_statement(income_stmt, "Diluted (in shares)", ["Diluted", "Diluted shares"], ambiguous=True, ambiguity_role="shares"),
-            # Balance sheet
-            total_assets=_get_metric("get_total_assets"),
-            current_assets=_get_metric("get_current_assets"),
-            cash_and_cash_equivalents=_from_statement(balance_sheet, "Cash and cash equivalents"),
-            short_term_investments=_from_statement(balance_sheet, "Short term") or _from_statement(balance_sheet, "Marketable securities") or None,
-            accounts_receivable=_from_statement(balance_sheet, "Accounts receivable"),
-            inventory=_from_statement(balance_sheet, "Inventories") or _from_statement(balance_sheet, "Inventory"),
-            property_plant_equipment_net=_from_statement(balance_sheet, "Property, plant and equipment"),
-            goodwill=_from_statement(balance_sheet, "Goodwill"),
-            intangible_assets=_from_statement(balance_sheet, "Intangible"),
-            total_liabilities=_get_metric("get_total_liabilities"),
-            current_liabilities=_get_metric("get_current_liabilities"),
-            accounts_payable=_from_statement(balance_sheet, "Accounts payable"),
-            short_term_debt=st_debt,
-            long_term_debt=lt_debt,
-            total_debt=(lt_debt or 0) + (st_debt or 0),
-            stockholders_equity=_get_metric("get_stockholders_equity"),
-            retained_earnings=_from_statement(balance_sheet, "Retained earnings") or _from_statement(balance_sheet, "Accumulated deficit"),
-            # Cash flow statement
-            operating_cash_flow=_get_metric("get_operating_cash_flow"),
-            capital_expenditures=_get_metric("get_capital_expenditures"),
-            depreciation_and_amortization=_from_statement(cash_flow_stmt, "Depreciation") or _get_metric("get_depreciation_and_amortization"),
-            stock_based_compensation=_from_statement(cash_flow_stmt, "Stock-based") or _from_statement(cash_flow_stmt, "Share-based") or _get_metric("get_stock_based_compensation"),
-            free_cash_flow=None,  # Calculated as operating CF - capex
-            investing_cash_flow=None,  # Not directly available via get_*
-            financing_cash_flow=None,  # Not directly available via get_*
-            dividends_paid=None,  # Not directly available via get_*
-            stock_repurchased=None,  # Not directly available via get_*
-            # Helper
-            fiscal_period=period,
-        )
+        # Income statement
+        instance.revenue = _get_metric("get_revenue")
+        instance.cost_of_revenue = _from_statement(income_stmt, "Cost of Sales") or _from_statement(income_stmt, "Cost of goods")
+        instance.gross_profit = _from_statement(income_stmt, "Gross margin")
+        instance.operating_expenses = _from_statement(income_stmt, "Total operating expenses")
+        instance.research_and_development = _from_statement(income_stmt, "Research and development")
+        instance.selling_general_and_administrative = _from_statement(income_stmt, "Selling, general and administrative")
+        instance.operating_income = _get_metric("get_operating_income")
+        instance.interest_expense = None
+        instance.interest_income = None
+        instance.pretax_income = _from_statement(income_stmt, "Income before provision") or _from_statement(income_stmt, "Income before income taxes")
+        instance.income_tax_expense = _from_statement(income_stmt, "Provision for income taxes")
+        instance.effective_tax_rate = None
+        instance.net_income = _get_metric("get_net_income")
+        instance.eps_basic = _from_statement(income_stmt, "Basic (in dollars per share)", ["Basic", "EPS", "Earnings per share"], ambiguous=True, ambiguity_role="eps")
+        instance.eps_diluted = _from_statement(income_stmt, "Diluted (in dollars per share)", ["Diluted", "Diluted EPS"], ambiguous=True, ambiguity_role="eps")
+        instance.weighted_average_shares_basic = _from_statement(income_stmt, "Basic (in shares)", ["Basic", "Basic shares"], ambiguous=True, ambiguity_role="shares")
+        instance.weighted_average_shares_diluted = _from_statement(income_stmt, "Diluted (in shares)", ["Diluted", "Diluted shares"], ambiguous=True, ambiguity_role="shares")
+        # Balance sheet
+        instance.total_assets = _get_metric("get_total_assets")
+        instance.current_assets = _get_metric("get_current_assets")
+        instance.cash_and_cash_equivalents = _from_statement(balance_sheet, "Cash and cash equivalents")
+        instance.short_term_investments = _from_statement(balance_sheet, "Short term") or _from_statement(balance_sheet, "Marketable securities") or None
+        instance.accounts_receivable = _from_statement(balance_sheet, "Accounts receivable")
+        instance.inventory = _from_statement(balance_sheet, "Inventories") or _from_statement(balance_sheet, "Inventory")
+        instance.property_plant_equipment_net = _from_statement(balance_sheet, "Property, plant and equipment")
+        instance.goodwill = _from_statement(balance_sheet, "Goodwill")
+        instance.intangible_assets = _from_statement(balance_sheet, "Intangible")
+        instance.total_liabilities = _get_metric("get_total_liabilities")
+        instance.current_liabilities = _get_metric("get_current_liabilities")
+        instance.accounts_payable = _from_statement(balance_sheet, "Accounts payable")
+        instance.short_term_debt = st_debt
+        instance.long_term_debt = lt_debt
+        instance.total_debt = (lt_debt or 0) + (st_debt or 0)
+        instance.stockholders_equity = _get_metric("get_stockholders_equity")
+        instance.retained_earnings = _from_statement(balance_sheet, "Retained earnings") or _from_statement(balance_sheet, "Accumulated deficit")
+        # Cash flow statement
+        instance.operating_cash_flow = _get_metric("get_operating_cash_flow")
+        instance.capital_expenditures = _get_metric("get_capital_expenditures")
+        instance.depreciation_and_amortization = _from_statement(cash_flow_stmt, "Depreciation") or _get_metric("get_depreciation_and_amortization")
+        instance.stock_based_compensation = _from_statement(cash_flow_stmt, "Stock-based") or _from_statement(cash_flow_stmt, "Share-based") or _get_metric("get_stock_based_compensation")
+        instance.free_cash_flow = None
+        instance.investing_cash_flow = None
+        instance.financing_cash_flow = None
+        instance.dividends_paid = None
+        instance.stock_repurchased = None
+        # Helper
+        instance.fiscal_period = period
+
+        return instance
+
+    def sanity_check(self, current_price: Optional[float] = None) -> dict:
+        """Run sanity checks on extracted financial data.
+
+        Validates:
+        1. EPS consistency: net_income / eps_diluted ≈ weighted_avg_shares
+        2. Cross-reference with yfinance TTM EPS (if available)
+        3. P/E ratio reasonableness (if price provided)
+        4. Negative net income with positive EPS (or vice versa)
+
+        Args:
+            current_price: Current stock price for P/E checks.
+
+        Returns:
+            Dict with 'valid' (bool) and 'warnings' (list[str]).
+        """
+        warnings: list[str] = []
+
+        # Check 1: EPS sign must match net income sign
+        if self.net_income is not None and self.eps_diluted is not None:
+            if self.net_income > 0 and self.eps_diluted <= 0:
+                warnings.append(
+                    f"Positive net income (${self.net_income/1e9:.1f}B) but EPS is "
+                    f"${self.eps_diluted:.2f} — possible XBRL mapping error"
+                )
+            elif self.net_income < 0 and self.eps_diluted >= 0:
+                warnings.append(
+                    f"Negative net income but positive EPS ${self.eps_diluted:.2f}"
+                )
+
+        # Check 2: Implied EPS from net_income / shares should be close to reported EPS
+        if (self.net_income is not None and self.net_income != 0
+                and self.weighted_average_shares_diluted is not None
+                and self.weighted_average_shares_diluted > 0):
+            implied_eps = self.net_income / self.weighted_average_shares_diluted
+            if self.eps_diluted is not None and self.eps_diluted != 0:
+                eps_ratio = abs(self.eps_diluted) / abs(implied_eps)
+                # Allow 5x difference (annual 10-K vs TTM can differ, but not 100x)
+                if eps_ratio > 5 or eps_ratio < 0.2:
+                    warnings.append(
+                        f"EPS sanity mismatch: reported ${self.eps_diluted:.2f} vs "
+                        f"implied ${implied_eps:.2f} (ratio: {eps_ratio:.1f}x)"
+                    )
+                elif eps_ratio > 1.5 or eps_ratio < 0.67:
+                    warnings.append(
+                        f"EPS difference: reported ${self.eps_diluted:.2f} vs "
+                        f"implied ${implied_eps:.2f} (ratio: {eps_ratio:.1f}x) — "
+                        f"may be due to 10-K annual vs TTM difference"
+                    )
+
+        # Check 3: Cross-reference with yfinance TTM EPS
+        if self.net_income is not None and self.weighted_average_shares_diluted is not None:
+            try:
+                import yfinance as yf
+                ticker_str = self._ticker if hasattr(self, '_ticker') else ""
+                if ticker_str:
+                    yf_ticker = yf.Ticker(ticker_str)
+                    yf_eps = yf_ticker.info.get('trailingEps')
+                    if yf_eps and yf_eps != 0:
+                        implied = self.net_income / self.weighted_average_shares_diluted
+                        yf_ratio = abs(yf_eps) / abs(implied)
+                        # yfinance TTM can differ from annual 10-K by up to ~2x
+                        # (e.g., if recent quarters are much higher/lower)
+                        if yf_ratio > 3 or yf_ratio < 0.33:
+                            warnings.append(
+                                f"EPS cross-check: yfinance TTM=${yf_eps:.2f} vs "
+                                f"our implied ${implied:.2f} (ratio: {yf_ratio:.1f}x)"
+                            )
+            except Exception:
+                pass  # yfinance unavailable, skip
+
+        # Check 4: P/E reasonableness
+        if (current_price and current_price > 0 and self.eps_diluted
+                and self.eps_diluted != 0):
+            pe = current_price / self.eps_diluted
+            if pe > 500:
+                warnings.append(
+                    f"Extremely high P/E: {pe:.0f}x (price=${current_price:.2f}, EPS=${self.eps_diluted:.2f})"
+                )
+            elif pe < 0 and self.net_income and self.net_income > 0:
+                warnings.append(
+                    f"Negative P/E ({pe:.0f}x) with positive net income "
+                    f"(${self.net_income/1e9:.1f}B) — EPS extraction likely wrong"
+                )
+
+        return {
+            "valid": len(warnings) == 0,
+            "warnings": warnings,
+        }
 
     @classmethod
     def from_xbrl_facts(cls, xbrl) -> "FinancialRaw":

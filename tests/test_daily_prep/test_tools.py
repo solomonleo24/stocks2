@@ -111,33 +111,31 @@ class TestFormatSentimentResult:
 
 class TestFormatSentimentInput:
     def test_with_all_data(self):
-        class MockHit:
-            title = "Test headline"
-            source = "Reuters"
+        company_news = "Company News (AAPL) — last 5 days:\n- AAPL beats earnings expectations [Bloomberg]"
 
         result = format_sentiment_input(
-            headlines=[MockHit()],
-            analysis=[MockHit()],
-            investor_comms=[MockHit()],
+            company_news=company_news,
             capitol=None,
             tech_signal="bullish",
             fund_score=0.75,
         )
         assert "bullish" in result
         assert "0.75" in result
-        assert "Test headline" in result
+        assert "Company News" in result
+        assert "AAPL" in result
 
     def test_with_empty_data(self):
+        company_news = "Company news for MSFT: None available in last 5 days"
+
         result = format_sentiment_input(
-            headlines=[],
-            analysis=[],
-            investor_comms=[],
+            company_news=company_news,
             capitol=None,
             tech_signal="neutral",
             fund_score=0.5,
         )
         assert "neutral" in result
         assert "0.50" in result
+        assert "None available" in result
 
 
 class TestFormatSynthesisInput:

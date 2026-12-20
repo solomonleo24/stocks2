@@ -172,7 +172,8 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(1)
 
     # Summary already printed by output_node
-    logger.info("Analysis complete. Check %s/{date}.md for full report", Path(__file__).parent)
+    tickers_str = "_".join(tickers)
+    logger.info("Analysis complete. Check %s/%s_%s.md for full report", Path(__file__).parent, tickers_str, initial_state['date'])
 
 
 if __name__ == "__main__":

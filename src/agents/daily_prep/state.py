@@ -99,6 +99,17 @@ class FundamentalResult:
         valuation_assessment: "expensive", "fair", "cheap", or "unknown".
         valuation_gap_pct: DCF fair value vs current price (%).
         risk_level: "low", "medium", or "high".
+        base_eps_fair_value: Base scenario EPS DCF fair value per share.
+        base_eps_upside_pct: Upside from current price (base EPS).
+        base_fcf_fair_value: Base scenario FCF DCF fair value per share.
+        base_fcf_upside_pct: Upside from current price (base FCF).
+        bear_eps_fair_value: Bear scenario EPS DCF fair value.
+        bull_eps_fair_value: Bull scenario EPS DCF fair value.
+        fcf_yield: Free cash flow yield (%).
+        ttm_eps: Trailing twelve months EPS (from yfinance).
+        eps_5y_avg: 5-year historical average EPS.
+        ttm_vs_avg: TTM EPS vs 5-year average ratio.
+        peak_indicator: "HIGH" if TTM >> avg, "NORMAL", "LOW".
         raw_summary: Formatted string for downstream nodes.
     """
 
@@ -107,7 +118,18 @@ class FundamentalResult:
     valuation_assessment: str
     valuation_gap_pct: float
     risk_level: str
-    raw_summary: str
+    base_eps_fair_value: Optional[float] = None
+    base_eps_upside_pct: Optional[float] = None
+    base_fcf_fair_value: Optional[float] = None
+    base_fcf_upside_pct: Optional[float] = None
+    bear_eps_fair_value: Optional[float] = None
+    bull_eps_fair_value: Optional[float] = None
+    fcf_yield: Optional[float] = None
+    ttm_eps: Optional[float] = None
+    eps_5y_avg: Optional[float] = None
+    ttm_vs_avg: Optional[float] = None
+    peak_indicator: str = "NORMAL"
+    raw_summary: str = ""
 
 
 # ====================================================================
@@ -124,6 +146,7 @@ class SentimentResult:
         summary: One-line summary of sentiment.
         key_catalysts: 2-3 key catalysts or events.
         capitol_net_buys: Net politician buy activity (buys - sells).
+        news_source: Source used for news data ("finnhub" or "web_search").
         raw_summary: Formatted string for downstream nodes.
     """
 
@@ -132,7 +155,8 @@ class SentimentResult:
     summary: str
     key_catalysts: list[str]
     capitol_net_buys: int
-    raw_summary: str
+    news_source: str = "finnhub"
+    raw_summary: str = ""
 
 
 # ====================================================================

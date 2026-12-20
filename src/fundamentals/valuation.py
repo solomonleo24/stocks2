@@ -3,6 +3,7 @@
 ValuationMultiples handles market-based multiples (P/E, EV/EBITDA, P/FCF).
 ValuationSummary combines EPS + FCF DCF valuations across bear/base/bull
 scenarios. Each scenario has one fair value per method (no horizons).
+EarningsPower analyzes historical EPS trends to flag overvalued peaks.
 
 Structure:
     scenarios = {
@@ -14,10 +15,13 @@ Structure:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import logging
+from dataclasses import dataclass, field
 from typing import Optional
 
 from .dataclass import Fundamental
+
+logger = logging.getLogger(__name__)
 from .dcf import DCFResult, calculate_all
 from .scenarios import Scenario, bear_scenario, base_scenario, bull_scenario
 
@@ -112,6 +116,120 @@ class ValuationMultiples:
             dividend_yield=dividend_yield,
             payout_ratio=payout_ratio,
         )
+
+
+@dataclass
+class EarningsPower:
+    """Historical EPS analysis to detect valuation peaks.
+
+    Fetches 5-year EPS history from yfinance and compares current
+    TTM EPS against historical averages. Flags if the stock is trading
+    at a significant premium to historical earnings power.
+
+    Attributes:
+        ticker: Stock ticker symbol
+        ttm_eps: Trailing twelve months EPS from yfinance
+        current_price: Current stock price
+        yearly_eps: Dict of year → EPS (last 5 years)
+        eps_5y_avg: 5-year average EPS
+        eps_5y_cagr: 5-year EPS CAGR
+        ttm_vs_avg: Ratio of TTM EPS to 5-year average (1.0 = at average)
+        peak_indicator: "HIGH" if TTM > 1.5x avg, "NORMAL" if within 1.5x, "LOW" if < 0.5x
+    """
+
+    ticker: str
+    ttm_eps: Optional[float] = None
+    current_price: float = 0.0
+    yearly_eps: dict[int, float] = field(default_factory=dict)
+    eps_5y_avg: Optional[float] = None
+    eps_5y_cagr: Optional[float] = None
+    ttm_vs_avg: Optional[float] = None
+    peak_indicator: str = "NORMAL"
+
+    @classmethod
+    def from_ticker(cls, ticker: str, current_price: float) -> "EarningsPower":
+        """Fetch historical EPS from yfinance and compute metrics.
+
+        Args:
+            ticker: Stock ticker symbol (e.g., "AMD").
+            current_price: Current stock price.
+
+        Returns:
+            EarningsPower object with computed metrics.
+        """
+        try:
+            import yfinance as yf
+            import pandas as pd
+
+            yf_ticker = yf.Ticker(ticker.upper())
+            ttm_eps = yf_ticker.info.get('trailingEps')
+            if ttm_eps is None or ttm_eps == 0:
+                ttm_eps = yf_ticker.info.get('epsTrailingTwelveMonths')
+
+            # Get income statement and balance sheet for historical EPS
+            inc_stmt = yf_ticker.income_stmt
+            bs = yf_ticker.balance_sheet
+            if (inc_stmt is None or inc_stmt.empty or bs is None or bs.empty):
+                return cls(ticker=ticker.upper(), ttm_eps=ttm_eps, current_price=current_price)
+
+            # Extract net income and shares for each year
+            yearly_eps: dict[int, float] = {}
+            net_income_row = inc_stmt.loc['Net Income'] if 'Net Income' in inc_stmt.index else None
+            shares_row = bs.loc['Ordinary Shares Number'] if 'Ordinary Shares Number' in bs.index else None
+
+            if net_income_row is not None and shares_row is not None:
+                for col in net_income_row.index:
+                    try:
+                        year = int(str(col).split('-')[0])
+                        ni = net_income_row[col]
+                        shares = shares_row.get(col)
+                        if (ni is not None and ni > 0 and shares is not None and shares > 0):
+                            yearly_eps[year] = ni / shares
+                    except (ValueError, TypeError):
+                        continue
+
+            # Calculate 5-year average (only recent years with data)
+            recent_years = sorted([y for y in yearly_eps.keys() if y >= 2016], reverse=True)
+            recent_eps = [yearly_eps[y] for y in recent_years if y in yearly_eps]
+
+            eps_5y_avg = None
+            eps_5y_cagr = None
+
+            if recent_eps:
+                eps_5y_avg = sum(recent_eps) / len(recent_eps)
+
+            if len(recent_eps) >= 2:
+                oldest = recent_eps[-1]
+                newest = recent_eps[0]
+                if oldest > 0:
+                    years_diff = len(recent_eps) - 1
+                    eps_5y_cagr = (newest / oldest) ** (1 / years_diff) - 1 if years_diff > 0 else 0
+
+            # Compare TTM to average
+            ttm_vs_avg = None
+            peak_indicator = "NORMAL"
+
+            if ttm_eps and eps_5y_avg and eps_5y_avg > 0:
+                ttm_vs_avg = ttm_eps / eps_5y_avg
+                if ttm_vs_avg > 1.5:
+                    peak_indicator = "HIGH"
+                elif ttm_vs_avg < 0.5:
+                    peak_indicator = "LOW"
+
+            return cls(
+                ticker=ticker.upper(),
+                ttm_eps=ttm_eps,
+                current_price=current_price,
+                yearly_eps=yearly_eps,
+                eps_5y_avg=eps_5y_avg,
+                eps_5y_cagr=eps_5y_cagr,
+                ttm_vs_avg=ttm_vs_avg,
+                peak_indicator=peak_indicator,
+            )
+
+        except Exception as e:
+            logger.warning("EarningsPower fetch failed for %s: %s", ticker, e)
+            return cls(ticker=ticker.upper(), ttm_eps=None, current_price=current_price)
 
 
 @dataclass

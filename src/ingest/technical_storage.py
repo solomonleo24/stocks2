@@ -11,9 +11,12 @@ that the Technical dataclass uses to compute indicators on demand.
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from pathlib import Path
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 DB_NAME = "stocks.db"
 
@@ -201,3 +204,63 @@ class TechnicalStorage:
         """Return total number of technical_data records in the database."""
         with sqlite3.connect(str(self._sqlite_path)) as conn:
             return conn.execute("SELECT COUNT(*) FROM technical_data").fetchone()[0]
+
+
+def get_technical_or_fetch(ticker: str, db_path: Optional[str] = None) -> list[dict]:
+    """Get cached technical (OHLCV) data, fetching from Yahoo Finance if missing.
+
+    First checks the local SQLite database for existing OHLCV data.
+    If no data exists for the ticker, automatically fetches from Yahoo Finance
+    via `sync_technical()` and stores it in the database.
+
+    This is the primary entry point for analysis nodes — use this instead of
+    calling `TechnicalStorage.query_range()` directly.
+
+    Args:
+        ticker: Stock ticker symbol (e.g., "AAPL").
+        db_path: Path to the SQLite database. Defaults to data/stocks.db.
+
+    Returns:
+        List of dicts with OHLCV rows (empty list if fetch fails).
+    """
+    storage = TechnicalStorage(db_path)
+
+    # Fast path: data already in cache
+    cached_rows = storage.query_range(ticker)
+    if cached_rows:
+        row_count = storage.get_row_count(ticker)
+        latest = storage.get_latest_date(ticker)
+        logger.info(
+            "Technical cache HIT: %s (%d rows, latest=%s)",
+            ticker.upper(), row_count, latest,
+        )
+        return cached_rows
+
+    # Slow path: cache miss — fetch from Yahoo Finance
+    ticker_upper = ticker.upper()
+    logger.info(
+        "Technical cache MISS: %s — fetching from Yahoo Finance",
+        ticker_upper,
+    )
+    try:
+        from .extract_technical import sync_technical
+
+        result = sync_technical(ticker_upper, storage, period="max")
+        logger.info(
+            "Technical fetch result: %s (status=%s, inserted=%d)",
+            result.get("ticker"), result.get("status"), result.get("rows_inserted", 0),
+        )
+
+        if result.get("rows_inserted", 0) > 0 or result.get("rows_fetched", 0) > 0:
+            # Re-query to get the freshly inserted data
+            return storage.query_range(ticker)
+        else:
+            logger.warning("No technical data fetched for %s (status=%s)", ticker_upper, result.get("status"))
+            return []
+
+    except ImportError:
+        logger.error("Cannot import extract_technical — is yfinance installed?")
+        return []
+    except Exception as e:
+        logger.warning("Technical fetch failed for %s: %s", ticker_upper, e)
+        return []

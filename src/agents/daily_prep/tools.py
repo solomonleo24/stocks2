@@ -103,22 +103,18 @@ def format_sentiment_result(result: SentimentResult) -> str:
 
 
 def format_sentiment_input(
-    headlines: list,
-    analysis: list,
-    investor_comms: list,
+    company_news: str,
     capitol: Optional[AssetStats],
     tech_signal: str,
     fund_score: float,
 ) -> str:
     """Format sentiment data into a structured prompt string.
 
-    Combines search results and capitol data into one formatted string
-    that gets fed into the sentiment LLM prompt.
+    Combines company news (from Finnhub) and capitol data into one
+    formatted string that gets fed into the sentiment LLM prompt.
 
     Args:
-        headlines: List of SearchHit from headlines search.
-        analysis: List of SearchHit from analysis search.
-        investor_comms: List of SearchHit from investor comms search.
+        company_news: Formatted Finnhub company news string.
         capitol: Capitol trades stats for the ticker, or None.
         tech_signal: Technical signal string (bullish/neutral/bearish).
         fund_score: Fundamental score (0.0-1.0).
@@ -129,22 +125,9 @@ def format_sentiment_input(
     lines = [
         f"Technical signal: {tech_signal}",
         f"Fundamental score: {fund_score:.2f}",
+        f"",
+        company_news,
     ]
-
-    if headlines:
-        lines.append("\nHEADLINES:")
-        for hit in headlines[:5]:
-            lines.append(f"  - {hit.title} ({hit.source})")
-
-    if analysis:
-        lines.append("\nANALYSIS:")
-        for hit in analysis[:3]:
-            lines.append(f"  - {hit.title}")
-
-    if investor_comms:
-        lines.append("\nINVESTOR COMM:")
-        for hit in investor_comms[:2]:
-            lines.append(f"  - {hit.title}")
 
     if capitol:
         lines.append(

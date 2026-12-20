@@ -108,6 +108,31 @@ SENTIMENT_PROMPT = (
 
 
 # ====================================================================
+# Node 4a: Synthesis (Narrative) — extended with valuation context
+# ====================================================================
+
+SYNTHESIS_SYSTEM = (
+    "You are a market analyst compiling a daily pre-market briefing. "
+    "For each ticker, produce a concise 3-4 sentence summary covering "
+    "price action, technical setup, valuation (EPS and FCF DCF), sentiment, and key risks. "
+    "Write in a professional, objective tone — like a hedge fund daily note."
+)
+
+SYNTHESIS_PROMPT = (
+    "Ticker: {ticker}\n\n"
+    "Combined analysis:\n{combined}\n\n"
+    "Return ONLY a JSON object with these keys:\n"
+    "  - narrative: 3-4 sentence summary covering price action, technicals, EPS/FCF valuation, sentiment\n"
+    "  - recent_moves: 1-2 sentence note on recent price action and volume\n"
+    "  - news_highlights: list of 2-3 bullet points (strings)\n"
+    "  - sentiment_label: one of \"bullish\", \"neutral\", \"bearish\"\n"
+    "  - key_risks: list of 2-3 risks to watch (strings)\n\n"
+    "Example output:\n"
+    '  {{"narrative": "AAPL trades near all-time highs as AI momentum continues. Technicals show strength with RSI at 62 and price above all key moving averages. EPS-DCF values the stock at $198 (fair), while FCF-DCF suggests $205. Sentiment remains positive on product cycle.", "recent_moves": "Up 2.3% yesterday on above-average volume, breaking through resistance at $195.", "news_highlights": ["Apple announces new AI features at WWDC", "Supply chain shows strong iPhone 16 demand"], "sentiment_label": "bullish", "key_risks": ["Valuation stretched on forward P/E", "China regulatory overhang"]}}'
+)
+
+
+# ====================================================================
 # Node 4a: Synthesis (Narrative)
 # ====================================================================
 

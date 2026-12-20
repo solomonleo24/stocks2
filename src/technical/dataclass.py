@@ -28,21 +28,24 @@ class TechnicalRaw:
         storage: "TechnicalStorage",  # type: ignore[name-defined]
         ticker: str,
         period: Optional[str] = None,
+        start_date: Optional[str] = None,
     ) -> "TechnicalRaw":
         """Create TechnicalRaw from SQLite storage.
 
-        Loads all OHLCV data for a ticker from the technical_data table.
+        Loads OHLCV data for a ticker from the technical_data table.
         Computes derived fields (daily_returns, annualized_volatility) in memory.
 
         Args:
             storage: TechnicalStorage instance.
             ticker: Stock ticker symbol.
             period: Optional period hint for metadata.
+            start_date: Optional filter — load rows on or after this date
+                (YYYY-MM-DD). Earlier history is excluded.
 
         Returns:
             TechnicalRaw instance populated with OHLCV data.
         """
-        rows = storage.query_range(ticker)
+        rows = storage.query_range(ticker, start_date=start_date)
         if not rows:
             raise ValueError(f"No technical data found for ticker '{ticker}' in storage")
 
