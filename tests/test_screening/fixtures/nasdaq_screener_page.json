@@ -1,0 +1,39 @@
+{
+  "data": {
+    "totalrecords": 3,
+    "table": {
+      "asOf": null,
+      "headers": {
+        "symbol": "Symbol",
+        "name": "Name",
+        "lastsale": "Last Sale",
+        "marketCap": "Market Cap"
+      },
+      "rows": [
+        {
+          "symbol": "MSFT",
+          "name": "Microsoft Corporation",
+          "lastsale": "$415.20",
+          "netchange": "1.23",
+          "pctchange": "0.30%",
+          "marketCap": "3,090,000,000,000",
+          "url": "/market-activity/stocks/msft"
+        },
+        {
+          "symbol": "NVDA",
+          "name": "NVIDIA Corporation",
+          "lastsale": "$172.55",
+          "netchange": "-0.45",
+          "pctchange": "-0.26%",
+          "marketCap": "4,210,000,000,000",
+          "url": "/market-activity/stocks/nvda"
+        },
+        {
+          "symbol": "",
+          "name": "Broken Row",
+          "marketCap": null
+        }
+      ]
+    }
+  }
+}
