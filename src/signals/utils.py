@@ -1,0 +1,104 @@
+"""Shared helpers for close-based sandbox strategies.
+
+The backtest engine evaluates twice per bar (open on the prior bar's
+fitted state, then close on a fit that includes the current bar) and
+only ``technical.raw.close`` is populated. These helpers normalize the
+"what is the previous close relative to the price being evaluated?"
+question across both evaluation points.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+
+def closes_before(closes: np.ndarray, price: float) -> np.ndarray:
+    """Return the fitted closes strictly preceding ``price``.
+
+    At the close evaluation the fitted window already contains the
+    current bar (``price == closes[-1]`` exactly — the engine passes the
+    raw float); at the open evaluation it does not. This distinguishes
+    the two cases so indicators see the same information set either way.
+
+    Args:
+        closes: Fitted window closes, oldest first.
+        price: The price being evaluated.
+
+    Returns:
+        The closes excluding the current bar (when detected).
+
+    Raises:
+        ValueError: If ``closes`` is empty.
+    """
+    if len(closes) == 0:
+        raise ValueError("empty closes window")
+    if price == closes[-1]:
+        return closes[:-1]
+    return closes
+
+
+def simple_ma(closes: np.ndarray, price: float, window: int) -> float:
+    """Simple moving average over the ``window`` closes before ``price``.
+
+    Args:
+        closes: Fitted window closes, oldest first.
+        price: Price being evaluated (excluded when it is the last bar).
+        window: MA length in bars.
+
+    Returns:
+        The mean of the last ``window`` preceding closes.
+
+    Raises:
+        ValueError: If fewer than ``window`` preceding closes exist.
+    """
+    seq = closes_before(closes, price)
+    if len(seq) < window:
+        raise ValueError(f"need {window} closes, have {len(seq)}")
+    return float(np.mean(seq[-window:]))
+
+
+def wilder_rsi(seq: np.ndarray, period: int) -> float:
+    """Classic Wilder-smoothed RSI of the final bar of ``seq``.
+
+    Args:
+        seq: Close series, oldest first, ending with the bar to score.
+        period: RSI lookback (e.g. 2 for Connors-style RSI(2)).
+
+    Returns:
+        RSI in [0, 100]; 100.0 when there are no losses in the window,
+        50.0 as a neutral fallback when there is no movement at all.
+
+    Raises:
+        ValueError: If ``seq`` has fewer than ``period + 1`` values.
+    """
+    if len(seq) < period + 1:
+        raise ValueError(f"need {period + 1} closes for RSI({period})")
+    deltas = np.diff(seq[-(period + 1):])
+    gains = np.clip(deltas, 0.0, None)
+    losses = -np.clip(deltas, None, 0.0)
+    avg_gain = float(np.mean(gains))
+    avg_loss = float(np.mean(losses))
+    if avg_loss == 0.0:
+        return 100.0 if avg_gain > 0.0 else 50.0
+    rs = avg_gain / avg_loss
+    return float(100.0 - 100.0 / (1.0 + rs))
+
+
+def rolling_daily_sigma(seq: np.ndarray, window: int) -> float:
+    """Standard deviation of daily returns over the last ``window`` bars.
+
+    Args:
+        seq: Close series, oldest first.
+        window: Number of returns to use.
+
+    Returns:
+        Daily-return standard deviation (ddof=1).
+
+    Raises:
+        ValueError: If fewer than ``window + 1`` closes exist.
+    """
+    if len(seq) < window + 1:
+        raise ValueError(f"need {window + 1} closes for {window}-day sigma")
+    closes = seq[-(window + 1):]
+    rets = np.diff(closes) / closes[:-1]
+    return float(np.std(rets, ddof=1))
