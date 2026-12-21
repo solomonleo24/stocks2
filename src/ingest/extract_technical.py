@@ -45,6 +45,7 @@ def sync_technical(
     storage: TechnicalStorage,
     period: str = "max",
     dry_run: bool = False,
+    force_full: bool = False,
 ) -> dict:
     """Fetch OHLCV data from YFinance and store in SQLite.
 
@@ -63,7 +64,7 @@ def sync_technical(
         Dict with summary of what was done.
     """
     ticker_upper = ticker.upper()
-    latest_date = storage.get_latest_date(ticker_upper)
+    latest_date = None if force_full else storage.get_latest_date(ticker_upper)
 
     ticker_obj = yf.Ticker(ticker_upper)
     metadata = _get_metadata_dict(ticker_obj)

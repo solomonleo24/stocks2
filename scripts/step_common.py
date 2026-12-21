@@ -31,7 +31,12 @@ if str(REPO_ROOT) not in sys.path:
 import pandas as pd
 
 from src.backtest.data import load_raw, to_ohlcv_frame
+from src.signals.ensemble import EnsembleStrategy
+from src.signals.high52 import High52ProximityStrategy
 from src.signals.log_regression_bands import LogRegressionBandsStrategy
+from src.signals.rsi2_pullback import Rsi2PullbackStrategy
+from src.signals.turtle import TurtleLongOnlyStrategy
+from src.signals.turtle_trend import TurtleTrendGateStrategy
 from src.validation.permutation import (
     ObservedMetrics,
     StrategySpec,
@@ -40,7 +45,24 @@ from src.validation.permutation import (
 
 # ---------------------------------------------------------------------------
 # FROZEN CONFIG — do not tune here; the flow only tests these values.
-# v5 per .agents/plans/backtest_strategy_findings.md §2.
+#
+# ACTIVE FROZEN CONFIG: bands v5 — the last config to pass the
+# pre-registered validation flow (see
+# .agents/plans/backtest_strategy_findings.md).
+#
+# Sandbox cycle 2026-12-20/21 (workflow-dev branch): two ensemble
+# freezes were tested and BOTH FAILED the step-3 generalization gate
+# on the 2025→present window:
+#   1. ens(h52×2 + turtle + rsi2, quorum 0.5): OOS PF 1.73 but worst
+#      trade -27.5% breached the train-era guard (-26.9%).
+#   2. ens(h52×2 + turtle-trendgate + rsi2, quorum 0.75, 20% stop):
+#      OOS PF 0.83 < 1.0.
+# The 2025→2026 window is a declining/choppy tape for these names —
+# exactly the regime the 2022 permutation year flagged. Per the
+# validation plan we do NOT re-tune against the same OOS window;
+# the ensemble family stays in the sandbox (src/signals/) until a
+# market-level regime overlay or a fresh OOS window is available.
+# Full write-up: docs/strategy_sandbox_findings.md
 # ---------------------------------------------------------------------------
 
 FROZEN_SPEC = StrategySpec(
@@ -50,7 +72,6 @@ FROZEN_SPEC = StrategySpec(
         buy_below_sigma=2.5,
         sell_above_sigma=2.0,
         require_ema_reclaim=True,
-        # Dynamic σ-band stop disabled — the engine's fixed stop is used.
         stop_below_sigma=None,
     ),
 )
@@ -58,14 +79,54 @@ FROZEN_SPEC = StrategySpec(
 # - Fixed stop: exit everything 30% below average entry.
 # - Take profit: cross from below to above the fitted trendline → take
 #   50%; the remainder rides (no σ-ladder).
-# - At -10% a fundamental/news reprice check would trigger (out of scope
-#   for the backtest — noted for the live agent).
 FROZEN_ENGINE = dict(
     tp_half_sigma=None,
     tp_full_sigma=None,
     target_vol=0.15,
     stop_loss_pct=0.30,
     tp_line_cross=0.5,
+)
+
+# Reference: sandbox ensemble freezes (failed OOS — kept for the record;
+# see docs/strategy_sandbox_findings.md).
+_H52 = (High52ProximityStrategy,
+        dict(window=252, buy_ratio=0.90, exit_ratio=0.75), 2.0)
+_TURTLE = (TurtleLongOnlyStrategy, dict(entry_window=20, exit_window=10))
+_TURTLE_TG = (TurtleTrendGateStrategy,
+              dict(entry_window=20, exit_window=10, slope_lookback=252))
+_RSI2 = (Rsi2PullbackStrategy,
+         dict(buy_rsi=10.0, exit_rsi=65.0, trend_sma=200))
+
+FROZEN_SPEC_ENSEMBLE_V1 = StrategySpec(
+    cls=EnsembleStrategy,
+    params=dict(
+        members=[_H52, _TURTLE, _RSI2],
+        buy_threshold=0.5,
+        sell_threshold=-0.5,
+    ),
+)
+FROZEN_ENGINE_ENSEMBLE_V1 = dict(
+    tp_half_sigma=None,
+    tp_full_sigma=None,
+    target_vol=0.15,
+    stop_loss_pct=None,
+    tp_line_cross=None,
+)
+
+FROZEN_SPEC_ENSEMBLE_V2 = StrategySpec(
+    cls=EnsembleStrategy,
+    params=dict(
+        members=[_H52, _TURTLE_TG, _RSI2],
+        buy_threshold=0.75,
+        sell_threshold=-0.5,
+    ),
+)
+FROZEN_ENGINE_ENSEMBLE_V2 = dict(
+    tp_half_sigma=None,
+    tp_full_sigma=None,
+    target_vol=0.15,
+    stop_loss_pct=0.20,
+    tp_line_cross=None,
 )
 
 DEFAULT_UNIVERSE = ["AAPL", "GOOGL", "NVDA", "MSFT", "AMZN", "AMD", "MCD", "ADBE"]

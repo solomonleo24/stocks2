@@ -249,7 +249,76 @@ ROUND3 = [
        dict(buy_rsi=10.0, exit_rsi=50.0, trend_sma=200)),
 ]
 
-ROUNDS = {"1": ROUND1, "2": ROUND2, "3": ROUND3}
+# Round 4 — OOS post-mortem (step 3 FAIL): validation PF 1.73 (decay
+# from 9.12) and one -27.5% trade breaching the worst-trade guard.
+# Diagnosis: (a) quorum broken — h52 at 2× weight with threshold 0.5
+# fires BUYs alone (2/4 = 0.5); (b) no regime brake — the committee
+# buys bull traps in declining tape (see 2022 permutation year);
+# (c) no disaster stop. Tuning runs on the TRAIN era only (--end).
+ROUND4 = [
+    _v("ens_q75", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}, 2.0),
+           (TurtleLongOnlyStrategy, {"entry_window": 20,
+                                     "exit_window": 10}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.75, sell_threshold=-0.5)),
+    _v("ens_q75_s20", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}, 2.0),
+           (TurtleLongOnlyStrategy, {"entry_window": 20,
+                                     "exit_window": 10}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.75, sell_threshold=-0.5),
+       stop_loss_pct=0.20),
+    _v("ens4_tg", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}, 2.0),
+           (TurtleTrendGateStrategy, {"entry_window": 20,
+                                      "exit_window": 10,
+                                      "slope_lookback": 252}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.5, sell_threshold=-0.5)),
+    _v("ens4_tg_q75_s20", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}, 2.0),
+           (TurtleTrendGateStrategy, {"entry_window": 20,
+                                      "exit_window": 10,
+                                      "slope_lookback": 252}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.75, sell_threshold=-0.5),
+       stop_loss_pct=0.20),
+    _v("ens_h52x2_s20", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}, 2.0),
+           (TurtleLongOnlyStrategy, {"entry_window": 20,
+                                     "exit_window": 10}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.5, sell_threshold=-0.5),
+       stop_loss_pct=0.20),
+    _v("ens_equal_q67", EnsembleStrategy,
+       dict(members=[
+           (High52ProximityStrategy, {"window": 252, "buy_ratio": 0.90,
+                                      "exit_ratio": 0.75}),
+           (TurtleLongOnlyStrategy, {"entry_window": 20,
+                                     "exit_window": 10}),
+           (Rsi2PullbackStrategy, {"buy_rsi": 10.0, "exit_rsi": 65.0,
+                                   "trend_sma": 200}),
+       ], buy_threshold=0.67, sell_threshold=-0.34),
+       stop_loss_pct=0.20),
+]
+
+ROUNDS = {"1": ROUND1, "2": ROUND2, "3": ROUND3, "4": ROUND4}
 VARIANTS = ROUND1  # default; --round selects
 
 # ---------------------------------------------------------------------------
@@ -262,6 +331,9 @@ def parse_args(argv=None):
     parser.add_argument("--filter", default=None,
                         help="Only run variants whose name contains this")
     parser.add_argument("--start", default=None, help="Data start override")
+    parser.add_argument("--end", default=None,
+                        help="Data end override (e.g. 2024-12-31 to keep "
+                             "OOS clean while tuning)")
     parser.add_argument("--round", default="1", choices=sorted(ROUNDS),
                         help="Variant round to run (default 1)")
     return parser.parse_args(argv)
@@ -285,7 +357,10 @@ def main(argv=None):
     for t in tickers:
         try:
             raw = load_raw(t, db_path=CONFIG["db"], start_date=start)
-            frames[t] = to_ohlcv_frame(raw)
+            frame = to_ohlcv_frame(raw)
+            if args.end:
+                frame = frame.loc[:args.end]
+            frames[t] = frame
         except Exception as e:  # noqa: BLE001
             print(f"WARN: {t} data load failed: {e}", file=sys.stderr)
 

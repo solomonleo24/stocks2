@@ -147,13 +147,15 @@ def _cmd_technical(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     db = TechnicalStorage(args.sqlite_path)
+    force_full = getattr(args, "force_full", False)
 
     results = {"tickers": [], "inserted": 0, "failed": 0, "total": len(tickers)}
 
     if args.dry_run:
         print("Dry run — no data will be written")
         for ticker in tickers:
-            entry = sync_technical(ticker, db, dry_run=True)
+            entry = sync_technical(ticker, db, dry_run=True,
+                                   force_full=force_full)
             results["tickers"].append(entry)
         print(_format_result(results))
         return
@@ -161,7 +163,8 @@ def _cmd_technical(args: argparse.Namespace) -> None:
     max_workers = min(args.max_workers, len(tickers))
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
         futures = {
-            executor.submit(sync_technical, ticker, db): ticker
+            executor.submit(sync_technical, ticker, db,
+                            force_full=force_full): ticker
             for ticker in tickers
         }
 
@@ -300,6 +303,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--dry-run",
         action="store_true",
         help="Show what would be extracted without writing",
+    )
+    tech_parser.add_argument(
+        "--force-full",
+        action="store_true",
+        help="Re-fetch full history even when partial data exists",
     )
 
     # query
