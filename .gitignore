@@ -38,3 +38,6 @@ results/
 
 # Trade desk generated reports
 src/agents/trade_desk/reports/
+
+# Portfolio agent generated reports
+src/agents/portfolio/reports/

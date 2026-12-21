@@ -11,12 +11,15 @@ Each valuation record is uniquely identified by (ticker, scenario, horizon, meth
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from pathlib import Path
 from typing import Optional
 
 from src.fundamentals import Fundamental
 from src.fundamentals.valuation import ValuationSummary
+
+logger = logging.getLogger(__name__)
 
 
 DB_NAME = "stocks.db"
@@ -117,17 +120,48 @@ class FundamentalsStorage:
                 CREATE INDEX IF NOT EXISTS idx_valuation_horizon ON valuation_results(horizon);
             """)
 
+    @staticmethod
+    def _derive_fiscal_year(fiscal_year_end: str, period_end_date: str) -> str:
+        """Derive the fiscal year label when the extractor leaves it empty.
+
+        The 10-K extraction path sometimes stores an empty ``fiscal_year_end``
+        (e.g. when period metadata is missing). An empty fiscal year collides
+        on the ``(ticker, fiscal_year_end)`` unique key and clobbers history,
+        so we fall back to the year of ``period_end_date``.
+
+        Args:
+            fiscal_year_end: Raw fiscal year label (may be empty).
+            period_end_date: Period end date (YYYY-MM-DD) or empty.
+
+        Returns:
+            A non-empty fiscal year label (YYYY), or the empty string when
+            neither input carries a year.
+        """
+        value = (fiscal_year_end or "").strip()
+        if value:
+            return value
+        period = (period_end_date or "").strip()
+        if len(period) >= 4 and period[:4].isdigit():
+            return period[:4]
+        return ""
+
     def upsert_fundamental(self, fundamental: Fundamental) -> int:
         """Insert or update a fundamental record.
 
         Upserts based on the unique constraint (ticker, fiscal_year_end).
         The Fundamental dataclass fields are flattened into individual columns.
 
+        History is retained per fiscal year. Rows whose fiscal year cannot be
+        derived (empty after the fallback) are skipped instead of colliding on
+        the unique key and clobbering each other — see
+        :meth:`_derive_fiscal_year`.
+
         Args:
             fundamental: The Fundamental object to store.
 
         Returns:
-            Number of rows affected (1 = inserted or replaced).
+            Number of rows affected (1 = inserted or replaced, 0 = skipped
+            because the fiscal year could not be derived).
         """
         f = fundamental
         fin = f.financials
@@ -135,6 +169,16 @@ class FundamentalsStorage:
         solv = f.solvency
         eff = f.efficiency
         cfq = f.cash_flow_quality
+
+        f.fiscal_year_end = self._derive_fiscal_year(
+            f.fiscal_year_end, f.period_end_date
+        )
+        if not f.fiscal_year_end:
+            logger.warning(
+                "Skipping upsert for %s: no fiscal_year_end and no "
+                "period_end_date to derive one from", f.ticker,
+            )
+            return 0
 
         with sqlite3.connect(str(self._sqlite_path)) as conn:
             cursor = conn.execute("""

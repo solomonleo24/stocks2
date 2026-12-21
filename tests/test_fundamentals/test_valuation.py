@@ -151,51 +151,45 @@ def test_ev_ebitda(sample_fundamental):
 
 
 def test_valuation_summary_to_dict(sample_fundamental):
-    """Test ValuationSummary.to_dict() structure."""
+    """Test ValuationSummary.to_dict() structure.
+
+    The summary model evolved (eba8071) to horizon-less perpetual DCF:
+    scenarios → method ("eps"/"fcf") → result. No horizons dimension.
+    """
     from src.fundamentals.valuation import ValuationSummary
 
-    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0, horizons=[5])
+    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0)
     d = summary.to_dict()
 
     assert d["ticker"] == "TEST"
     assert d["current_price"] == 100.0
-    assert 5 in [h for h in d["horizons"]]
-    assert "bear" in d["scenarios"]
-    assert "base" in d["scenarios"]
-    assert "bull" in d["scenarios"]
-    assert "dcf" in d["scenarios"]["bear"]["5"]
-    assert "fcf_multiple" in d["scenarios"]["bear"]["5"]
-    assert "enterprise_value" in d["scenarios"]["bear"]["5"]["dcf"]
-    assert "fair_value_per_share" in d["scenarios"]["bear"]["5"]["dcf"]
-    assert "projections" in d["scenarios"]["bear"]["5"]["dcf"]
+    for scenario in ["bear", "base", "bull"]:
+        assert scenario in d["scenarios"]
+        for method in ["eps", "fcf"]:
+            assert method in d["scenarios"][scenario]
+            assert "fair_value_per_share" in d["scenarios"][scenario][method]
+            assert "projections" in d["scenarios"][scenario][method]
 
 
-def test_valuation_summary_two_horizons(sample_fundamental):
-    """Test ValuationSummary with multiple horizons."""
+def test_valuation_summary_structure(sample_fundamental):
+    """Scenario → method nesting is consistent at object and dict level."""
     from src.fundamentals.valuation import ValuationSummary
 
-    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0, horizons=[5, 10])
+    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0)
     d = summary.to_dict()
-    assert 5 in d["horizons"]
-    assert 10 in d["horizons"]
     for scenario in ["bear", "base", "bull"]:
-        assert "5" in d["scenarios"][scenario]
-        assert "10" in d["scenarios"][scenario]
-
-    # Also verify the nested structure at the dict level
-    for scenario in ["bear", "base", "bull"]:
-        assert 5 in summary.scenarios[scenario]
-        assert 10 in summary.scenarios[scenario]
+        assert set(summary.scenarios[scenario]) == {"eps", "fcf"}
+        assert set(d["scenarios"][scenario]) == {"eps", "fcf"}
 
 
-def test_valuation_summary_dcf_vs_fcf_upside(sample_fundamental):
-    """Test that DCF and FCF multiple produce different fair values."""
+def test_valuation_summary_eps_vs_fcf_upside(sample_fundamental):
+    """Test that the EPS and FCF methods produce different fair values."""
     from src.fundamentals.valuation import ValuationSummary
 
-    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0, horizons=[5])
+    summary = ValuationSummary.from_fundamental(sample_fundamental, price=100.0)
     d = summary.to_dict()
-    dcf_fair = d["scenarios"]["base"]["5"]["dcf"]["fair_value_per_share"]
-    fcf_fair = d["scenarios"]["base"]["5"]["fcf_multiple"]["fair_value_per_share"]
+    eps_fair = d["scenarios"]["base"]["eps"]["fair_value_per_share"]
+    fcf_fair = d["scenarios"]["base"]["fcf"]["fair_value_per_share"]
     # They use different methods so values should differ
-    assert dcf_fair != fcf_fair
+    assert eps_fair != fcf_fair
 

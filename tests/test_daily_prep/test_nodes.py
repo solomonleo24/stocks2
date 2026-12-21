@@ -59,13 +59,16 @@ class TestParseLLMJSON:
 
 
 class TestLLMWithRetry:
-    @patch("src.agents.daily_prep.nodes.OpenAI")
-    def test_success_on_first_try(self, mock_openai_cls):
+    """_llm_with_retry talks to the local server via langchain ChatOpenAI
+    (evolved from the old raw-openai client in eba8071) — stub _create_llm."""
+
+    @patch("src.agents.daily_prep.nodes._create_llm")
+    def test_success_on_first_try(self, mock_create_llm):
         mock_response = MagicMock()
-        mock_response.choices[0].message.content = '{"action": "BUY", "confidence": 0.75}'
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = mock_response
-        mock_openai_cls.return_value = mock_client
+        mock_response.content = '{"action": "BUY", "confidence": 0.75}'
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = mock_response
+        mock_create_llm.return_value = mock_llm
 
         result = _llm_with_retry(
             "http://localhost:8080/v1",
@@ -75,15 +78,15 @@ class TestLLMWithRetry:
         )
 
         assert result == {"action": "BUY", "confidence": 0.75}
-        mock_client.chat.completions.create.assert_called_once()
+        mock_llm.invoke.assert_called_once()
 
-    @patch("src.agents.daily_prep.nodes.OpenAI")
-    def test_uses_system_prompt(self, mock_openai_cls):
+    @patch("src.agents.daily_prep.nodes._create_llm")
+    def test_uses_system_prompt(self, mock_create_llm):
         mock_response = MagicMock()
-        mock_response.choices[0].message.content = '{"action": "BUY"}'
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = mock_response
-        mock_openai_cls.return_value = mock_client
+        mock_response.content = '{"action": "BUY"}'
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = mock_response
+        mock_create_llm.return_value = mock_llm
 
         _llm_with_retry(
             "http://localhost:8080/v1",
@@ -93,21 +96,20 @@ class TestLLMWithRetry:
             max_retries=0,
         )
 
-        # Check that messages include system prompt
-        call_args = mock_client.chat.completions.create.call_args
-        messages = call_args.kwargs["messages"]
+        # Check that messages include the system prompt first.
+        messages = mock_llm.invoke.call_args.args[0]
         assert len(messages) == 2
-        assert messages[0]["role"] == "system"
-        assert messages[0]["content"] == "You are helpful"
-        assert messages[1]["role"] == "user"
+        assert messages[0].type == "system"
+        assert messages[0].content == "You are helpful"
+        assert messages[1].type == "human"
 
-    @patch("src.agents.daily_prep.nodes.OpenAI")
-    def test_fallback_on_empty_response(self, mock_openai_cls):
+    @patch("src.agents.daily_prep.nodes._create_llm")
+    def test_fallback_on_empty_response(self, mock_create_llm):
         mock_response = MagicMock()
-        mock_response.choices[0].message.content = ""
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = mock_response
-        mock_openai_cls.return_value = mock_client
+        mock_response.content = ""
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = mock_response
+        mock_create_llm.return_value = mock_llm
 
         result = _llm_with_retry(
             "http://localhost:8080/v1",
@@ -119,13 +121,13 @@ class TestLLMWithRetry:
 
         assert result == {"action": "WATCH", "confidence": 0.3}
 
-    @patch("src.agents.daily_prep.nodes.OpenAI")
-    def test_fallback_on_all_failures(self, mock_openai_cls):
+    @patch("src.agents.daily_prep.nodes._create_llm")
+    def test_fallback_on_all_failures(self, mock_create_llm):
         mock_response = MagicMock()
-        mock_response.choices[0].message.content = "invalid json {{{"
-        mock_client = MagicMock()
-        mock_client.chat.completions.create.return_value = mock_response
-        mock_openai_cls.return_value = mock_client
+        mock_response.content = "invalid json {{{"
+        mock_llm = MagicMock()
+        mock_llm.invoke.return_value = mock_response
+        mock_create_llm.return_value = mock_llm
 
         result = _llm_with_retry(
             "http://localhost:8080/v1",
@@ -136,7 +138,7 @@ class TestLLMWithRetry:
         )
 
         assert result == {"action": "WATCH"}
-        assert mock_client.chat.completions.create.call_count == 3
+        assert mock_llm.invoke.call_count == 3
 
 
 class TestOutputNode:

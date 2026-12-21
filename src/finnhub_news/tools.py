@@ -101,35 +101,37 @@ def _get_finnhub_client() -> Optional["finnhub.Client"]:
 # Tool functions
 # ====================================================================
 
-def get_company_news(
+def fetch_company_news_range(
     ticker: str,
-    days: int = 5,
-    max_results: int = 15,
+    start_date: str,
+    end_date: str,
+    max_results: int = 50,
 ) -> FinnhubCompanyNews:
-    """Fetch company-specific news from Finnhub.
+    """Fetch company news from Finnhub for an explicit date range.
 
     Args:
         ticker: Stock ticker symbol (e.g. "AAPL").
-        days: Lookback period in days (default 5).
+        start_date: Range start (YYYY-MM-DD), inclusive.
+        end_date: Range end (YYYY-MM-DD), inclusive.
         max_results: Maximum number of articles to return.
 
     Returns:
-        FinnhubCompanyNews with ticker and article list.
+        FinnhubCompanyNews with ticker and article list (empty on failure
+        or missing API key).
     """
     client = _get_finnhub_client()
     if client is None:
         return FinnhubCompanyNews(ticker=ticker.upper())
 
     try:
-        from datetime import datetime, timedelta, timezone
+        from datetime import datetime, timezone
 
-        end_date = (datetime.now(timezone.utc)).strftime("%Y-%m-%d")
-        start_date = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
-
-        raw_articles = client.company_news(ticker.upper(), _from=start_date, to=end_date)
+        raw_articles = client.company_news(
+            ticker.upper(), _from=start_date, to=end_date,
+        )
 
         articles: list[FinnhubNews] = []
-        for item in raw_articles[:max_results]:
+        for item in (raw_articles or [])[:max_results]:
             dt_ts = item.get("datetime", 0)
             dt_iso = ""
             if dt_ts:
@@ -149,15 +151,90 @@ def get_company_news(
                 datetime_iso=dt_iso,
             ))
 
+        total = raw_articles[0].get("total", len(articles)) if raw_articles else 0
         return FinnhubCompanyNews(
             ticker=ticker.upper(),
-            total_count=item.get("total", len(articles)) if raw_articles else len(articles),
+            total_count=total,
             articles=articles,
         )
 
     except Exception as e:
         logger.warning("Finnhub company news failed for %s: %s", ticker, e)
         return FinnhubCompanyNews(ticker=ticker.upper())
+
+
+def get_company_news(
+    ticker: str,
+    days: int = 5,
+    max_results: int = 15,
+    as_of: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> FinnhubCompanyNews:
+    """Fetch company-specific news from Finnhub, with optional PIT cutoff.
+
+    When ``as_of`` is set, the news window ends at that date instead of
+    today — the point-in-time contract for backtests. Reads are served
+    from the local SQLite cache (``news_articles`` table) with write-through
+    of live fetches; see ``src/finnhub_news/storage.py``.
+
+    Args:
+        ticker: Stock ticker symbol (e.g. "AAPL").
+        days: Lookback period in days (default 5).
+        max_results: Maximum number of articles to return.
+        as_of: Optional point-in-time end date (YYYY-MM-DD). None means
+            "now" (today's behavior).
+        db_path: SQLite path for the news cache. Defaults to
+            data/stocks.db. Cache I/O failures degrade gracefully.
+
+    Returns:
+        FinnhubCompanyNews with ticker and article list.
+    """
+    from datetime import datetime, timedelta, timezone
+
+    from .storage import get_cached_company_news
+
+    ticker = ticker.upper()
+
+    if as_of:
+        end_dt = datetime.strptime(as_of, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+    else:
+        end_dt = datetime.now(timezone.utc)
+    start_dt = end_dt - timedelta(days=days)
+
+    # Read-through cache: serve from cache when populated, else fetch.
+    cached = get_cached_company_news(ticker, start_dt, end_dt, db_path=db_path)
+    if cached is not None:
+        logger.debug(
+            "News cache HIT: %s (%d articles, %s..%s)",
+            ticker, len(cached.articles),
+            start_dt.date().isoformat(), end_dt.date().isoformat(),
+        )
+        return FinnhubCompanyNews(
+            ticker=ticker,
+            total_count=len(cached.articles),
+            articles=cached.articles[:max_results],
+        )
+
+    news = fetch_company_news_range(
+        ticker,
+        start_dt.strftime("%Y-%m-%d"),
+        end_dt.strftime("%Y-%m-%d"),
+        max_results=max(max_results, 15),
+    )
+
+    # Write-through best effort — cache failures must not break callers.
+    try:
+        from .storage import cache_articles
+
+        cache_articles(ticker, news.articles, db_path=db_path)
+    except Exception as e:  # noqa: BLE001 — cache write failures vary
+        logger.debug("News cache write failed for %s: %s", ticker, e)
+
+    return FinnhubCompanyNews(
+        ticker=ticker,
+        total_count=news.total_count,
+        articles=news.articles[:max_results],
+    )
 
 
 def get_market_news(

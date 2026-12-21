@@ -146,9 +146,16 @@ class TestFormatMarketNews:
 
 
 class TestGetCompanyNews:
-    def test_returns_empty_when_no_api_key(self):
-        """Without an API key, should return empty news object."""
-        # The function should return empty when no API key
-        from src.finnhub_news.tools import _get_finnhub_client
-        client = _get_finnhub_client()
-        assert client is None  # No API key configured
+    def test_returns_empty_when_no_api_key(self, monkeypatch, tmp_path):
+        """Without an API key, should return empty news object.
+
+        Simulates a missing key by stubbing the client factory — the old
+        version asserted on the developer's real .env, which made this
+        test fail on any machine with FINNHUB_API_KEY configured.
+        """
+        from src.finnhub_news import tools
+
+        monkeypatch.setattr(tools, "_get_finnhub_client", lambda: None)
+        news = tools.get_company_news("AAPL", days=5, db_path=str(tmp_path / "n.db"))
+        assert news.ticker == "AAPL"
+        assert news.articles == []
