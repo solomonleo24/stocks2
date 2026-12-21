@@ -35,3 +35,6 @@ htmlcov/
 
 # Backtest result CSVs
 results/
+
+# Trade desk generated reports
+src/agents/trade_desk/reports/
