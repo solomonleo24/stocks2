@@ -1,0 +1,1 @@
+"""Tests for the trade desk package (pure logic, no LLM/network)."""

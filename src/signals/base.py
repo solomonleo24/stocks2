@@ -17,6 +17,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum
+from typing import Optional, Protocol, runtime_checkable
 
 from src.technical.dataclass import Technical
 
@@ -145,3 +146,172 @@ class BaseStrategy(ABC):
             fitted line/σ (or has not been fitted yet).
         """
         return None
+
+    def snapshot(self, ticker: str, as_of_date: str, price: float) -> "SetupSnapshot":
+        """Return a quantified snapshot of the fitted sensor state.
+
+        Unlike :meth:`predict` (which emits only an :class:`Action`), the
+        snapshot carries the full fitted context the trade desk's quant
+        node needs. Not abstract on :class:`BaseStrategy` so existing
+        strategies keep working; sensors registered with the trade desk
+        registry must override this.
+
+        Args:
+            ticker: Stock ticker symbol.
+            as_of_date: Evaluation date (YYYY-MM-DD).
+            price: Current price to evaluate against fitted levels.
+
+        Returns:
+            A :class:`SetupSnapshot` describing the fitted state.
+
+        Raises:
+            NotImplementedError: In this base class — subclasses that
+                support trade desk consumption must override.
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__} does not implement snapshot(); "
+            "it cannot be registered as a trade desk sensor."
+        )
+
+
+# ====================================================================
+# Setup snapshots — quantified sensor state for the trade desk
+# ====================================================================
+
+@dataclass
+class SetupSnapshot:
+    """Quantified snapshot of a fitted sensor's state at one point in time.
+
+    The verdict-quantification layer needs state, not just an IntEnum
+    (see ``.agents/plans/trade_desk_agent_plan.md``, unit op #4). All
+    levels are in price space; ``sigma`` and ``slope`` are the strategy's
+    native (log-space) scale-free quantities.
+
+    Attributes:
+        sensor_id: Identifier of the sensor that produced this snapshot.
+        ticker: Stock ticker symbol.
+        as_of_date: Evaluation date (YYYY-MM-DD).
+        price: Price evaluated against the fitted levels.
+        action: The sensor's :class:`Action` for this price.
+        z_score: Standardized distance from the fitted line, in σ units
+            (``(log(price) − log_line) / sigma`` for log-space sensors).
+        sigma: Residual standard deviation of the fitted channel.
+        slope: Fitted trend slope (daily log growth for log-space sensors).
+        ema_state: ``"above"`` or ``"below"`` — price vs the fitted EMA.
+        line: Fitted regression line value (price space) at the latest date.
+        lower_buy: BUY threshold band level (price space).
+        upper_sell: SELL threshold band level (price space).
+        targets: Upside target levels, e.g. ``{"+1σ": …, "+2σ": …}``.
+        distance_to_trigger_pct: ``(price − lower_buy) / price`` — how far
+            the price sits above (positive) or below (negative) the BUY
+            trigger.
+    """
+
+    sensor_id: str
+    ticker: str
+    as_of_date: str
+    price: float
+    action: Action
+    z_score: float
+    sigma: float
+    slope: float
+    ema_state: str
+    line: float
+    lower_buy: float
+    upper_sell: float
+    targets: dict[str, float] = field(default_factory=dict)
+    distance_to_trigger_pct: float = 0.0
+
+
+@runtime_checkable
+class SensorProtocol(Protocol):
+    """Structural interface a sensor must satisfy for the trade desk.
+
+    :class:`~src.signals.base.BaseStrategy` subclasses qualify once they
+    implement a ``snapshot`` method. The registry in
+    :mod:`src.signals.sensors` hands these to the workflow, so new
+    indicators plug in without workflow changes.
+    """
+
+    @property
+    def strategy_id(self) -> str: ...
+
+    def fit(self, technical: Technical) -> None: ...
+
+    def predict(self, price: float) -> Action: ...
+
+    def snapshot(self, ticker: str, as_of_date: str, price: float) -> SetupSnapshot: ...
+
+
+# ====================================================================
+# Base rates — empirical probability inputs for the quant node
+# ====================================================================
+
+@dataclass
+class BaseRateStats:
+    """Empirical outcome statistics for a class of historical setups.
+
+    Mined from the setup library (``setup_events`` in SQLite); never an
+    LLM guess. When the sample is too small, ``status`` is
+    ``"insufficient_data"`` and the numeric fields stay ``None`` — the
+    quant node then emits ``ev=None`` with a caveat instead of
+    fabricating confidence.
+
+    Attributes:
+        status: ``"ok"`` when the lookup has enough samples, else
+            ``"insufficient_data"``.
+        n: Number of matched historical setup events.
+        p_target: P(target reached within horizon), 0-1.
+        horizon_days: Outcome-scoring horizon the stats were measured at.
+        median_mfe_pct: Median max favorable excursion (%).
+        median_mae_pct: Median max adverse excursion (%).
+    """
+
+    status: str
+    n: int = 0
+    p_target: Optional[float] = None
+    horizon_days: Optional[int] = None
+    median_mfe_pct: Optional[float] = None
+    median_mae_pct: Optional[float] = None
+
+
+class BaseRateProvider(Protocol):
+    """Lookup interface for empirical base rates over setup features.
+
+    v1 ships :class:`StaticPriorsProvider` (always ``insufficient_data``)
+    until the setup library is mined; the mining-backed provider drops in
+    here with zero workflow changes.
+    """
+
+    def query(self, features: dict) -> BaseRateStats:
+        """Look up base rates for a snapshot's feature vector.
+
+        Args:
+            features: Feature dict describing the setup (e.g. z-score
+                bucket, slope sign, realized vol).
+
+        Returns:
+            :class:`BaseRateStats` for the matched setup class.
+        """
+        ...
+
+
+class StaticPriorsProvider:
+    """Placeholder provider: always reports ``insufficient_data``.
+
+    The setup library (``setup_events``) has not been mined yet, so no
+    empirical base rates exist. Per the trade desk plan, base rates are
+    never an LLM guess and optimistic priors would fabricate confidence —
+    this provider honestly reports that quantification is unavailable.
+    """
+
+    def query(self, features: dict) -> BaseRateStats:
+        """Return an ``insufficient_data`` result.
+
+        Args:
+            features: Feature dict (ignored by this placeholder).
+
+        Returns:
+            :class:`BaseRateStats` with ``status="insufficient_data"``.
+        """
+        return BaseRateStats(status="insufficient_data", n=0)

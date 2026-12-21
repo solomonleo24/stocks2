@@ -34,12 +34,13 @@ it does not subclass v1 because nearly every method changes.
 
 from __future__ import annotations
 
+import math
 from datetime import date as date_type
 from datetime import datetime, timedelta
 
 import numpy as np
 
-from src.signals.base import Action, BaseStrategy
+from src.signals.base import Action, BaseStrategy, SetupSnapshot
 from src.technical.dataclass import Technical
 
 # Minimum number of observations required to fit meaningfully.
@@ -304,6 +305,58 @@ class LogRegressionBandsStrategy(BaseStrategy):
         if not self._fitted:
             return None
         return float(np.exp(self.line[-1] + sigma_multiple * self.sigma))
+
+    def snapshot(self, ticker: str, as_of_date: str, price: float) -> SetupSnapshot:
+        """Quantify the fitted state at ``price`` for trade desk consumption.
+
+        Reuses the already-fitted channel (no refit): z-score is the
+        standardized distance from the regression line in σ units, EMA
+        state compares ``price`` to the fitted EMA of window closes, and
+        targets are +1σ/+2σ band levels above the line.
+
+        Args:
+            ticker: Stock ticker symbol.
+            as_of_date: Evaluation date (YYYY-MM-DD).
+            price: Current price to evaluate against fitted levels.
+
+        Returns:
+            :class:`SetupSnapshot` with action, z-score, σ, slope, EMA
+            state, band levels, targets, and distance-to-trigger.
+
+        Raises:
+            RuntimeError: If :meth:`fit` has not been called yet, or the
+                fit produced a degenerate σ (≤ 0).
+        """
+        self._require_fitted()
+        if self.sigma <= 0:
+            raise RuntimeError("Fitted σ is degenerate (≤ 0); cannot snapshot")
+        if price <= 0:
+            raise ValueError("snapshot price must be strictly positive")
+
+        log_line = float(self.line[-1])
+        z = (math.log(price) - log_line) / self.sigma
+        ema_state = "above" if price > self.ema_latest else "below"
+        targets = {
+            "+1σ": float(np.exp(log_line + 1.0 * self.sigma)),
+            "+2σ": float(np.exp(log_line + 2.0 * self.sigma)),
+        }
+
+        return SetupSnapshot(
+            sensor_id=self.strategy_id,
+            ticker=ticker.upper(),
+            as_of_date=as_of_date,
+            price=float(price),
+            action=self.predict(price),
+            z_score=float(z),
+            sigma=self.sigma,
+            slope=self.slope,
+            ema_state=ema_state,
+            line=self.line_value,
+            lower_buy=self.lower_buy,
+            upper_sell=self.upper_sell,
+            targets=targets,
+            distance_to_trigger_pct=float((price - self.lower_buy) / price),
+        )
 
     # --- Internals ---
 
