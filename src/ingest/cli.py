@@ -202,6 +202,39 @@ def _cmd_query(args: argparse.Namespace) -> None:
     print(_format_result(output))
 
 
+def _cmd_quote(args: argparse.Namespace) -> None:
+    """Print real-time yfinance quotes + recent history for ticker(s)."""
+    import yfinance as yf
+
+    tickers = [t.strip().upper() for t in args.tickers.split(",") if t.strip()]
+    if not tickers:
+        print("Error: --tickers must be provided with at least one ticker", file=sys.stderr)
+        sys.exit(1)
+
+    results = []
+    for ticker in tickers:
+        entry: dict = {"ticker": ticker}
+        try:
+            tk = yf.Ticker(ticker)
+            info = tk.fast_info
+            entry.update({
+                "last_price": getattr(info, "last_price", None),
+                "previous_close": getattr(info, "previous_close", None),
+                "day_high": getattr(info, "day_high", None),
+                "day_low": getattr(info, "day_low", None),
+                "year_high": getattr(info, "year_high", None),
+                "year_low": getattr(info, "year_low", None),
+                "market_cap": getattr(info, "market_cap", None),
+                "last_volume": getattr(info, "last_volume", None),
+                "ten_day_closes": getattr(info, "ten_day_closes", None),
+            })
+        except Exception as e:  # noqa: BLE001 — fetch errors vary
+            entry["error"] = str(e)
+        results.append(entry)
+
+    print(_format_result({"quotes": results}))
+
+
 def _cmd_metadata(args: argparse.Namespace) -> None:
     """Show database metadata."""
     db = FundamentalsStorage(args.sqlite_path)
@@ -280,6 +313,16 @@ def build_parser() -> argparse.ArgumentParser:
     meta_parser = subparsers.add_parser("metadata", help="Database metadata and counts")
     meta_parser.add_argument("--sqlite-path", default=None, help=sqlite_help)
 
+    # quote (real-time yfinance)
+    quote_parser = subparsers.add_parser(
+        "quote", help="Print real-time yfinance quotes for ticker(s)"
+    )
+    quote_parser.add_argument(
+        "--tickers",
+        required=True,
+        help="Comma-separated ticker symbols (e.g., AAPL,MSFT)",
+    )
+
     return parser
 
 
@@ -297,6 +340,7 @@ def main() -> None:
         "technical": _cmd_technical,
         "query": _cmd_query,
         "metadata": _cmd_metadata,
+        "quote": _cmd_quote,
     }
 
     if args.command not in commands:

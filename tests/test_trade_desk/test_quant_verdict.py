@@ -63,16 +63,30 @@ class TestPickActionable:
 
 
 class TestBuildQuantCase:
-    def test_insufficient_base_rates_gives_ev_none_with_caveat(self):
+    def test_insufficient_base_rates_uses_50pct_prior_with_caveat(self):
         qc = build_quant_case(
             "TEST", _snap(), _fund(),
             BaseRateStats(status="insufficient_data"), vol=0.3,
         )
-        assert qc.ev is None
-        assert qc.p_success is None
-        assert qc.size_hint_pct is None
-        assert any("base rates" in c for c in qc.caveats)
+        # Untested 50% prior; downside proxied by band σ (0.3 → 30%).
+        assert qc.p_success == 0.5
+        snap = _snap()  # +1σ target 110 vs price 80 → +37.5% upside
+        expected_ev = 0.5 * 37.5 - 0.5 * 30.0
+        assert qc.ev == pytest.approx(expected_ev)
+        # Vol-target sizing still applies.
+        assert qc.size_hint_pct == pytest.approx(50.0)
+        assert any("50% prior" in c for c in qc.caveats)
         assert not qc.distress_blocked
+
+    def test_insufficient_base_rates_no_targets_gives_ev_none(self):
+        snap = _snap()
+        snap.targets = {}
+        qc = build_quant_case(
+            "TEST", snap, _fund(),
+            BaseRateStats(status="insufficient_data"), vol=0.3,
+        )
+        assert qc.p_success == 0.5
+        assert qc.ev is None
 
     def test_ok_base_rates_compute_ev(self):
         br = BaseRateStats(

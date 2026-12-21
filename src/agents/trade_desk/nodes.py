@@ -64,6 +64,10 @@ DEFAULT_DB = "data/stocks.db"
 # (trade_desk_agent_plan.md unit op #7/#8).
 _base_rate_provider: Optional[BaseRateProvider] = None
 
+# Untested prior: until the setup library is mined (trade_desk_agent_plan.md
+# units #7/#8), assume a coin flip instead of emitting no probability.
+DEFAULT_P_SUCCESS = 0.5
+
 
 def get_base_rate_provider() -> BaseRateProvider:
     """Return the module-level base-rate provider (lazily created).
@@ -143,9 +147,11 @@ def build_quant_case(
 
     Rules (trade_desk_agent_plan.md unit op #9):
         - DISTRESS decline cause blocks entry: ev=None, size=0, caveat.
-        - EV is computed only when base rates are available
-          (``status == "ok"``); otherwise ev=None with a caveat. The LLM
-          never guesses probabilities.
+        - P(success) comes from mined base rates when available
+          (``status == "ok"``); otherwise an explicit untested 50% prior
+          is used with a caveat. The LLM never guesses probabilities.
+        - Downside for EV: mined median MAE when available, else the
+          sensor band σ as a proxy.
         - Upside targets come from the sensor's band targets plus the DCF
           fair value when the fundamental node provides one.
 
@@ -175,23 +181,34 @@ def build_quant_case(
             "DISTRESS decline cause — entry blocked regardless of sensor signal"
         )
         size_hint_pct = 0.0
-    elif base_rates.status == "ok" and base_rates.p_target is not None:
-        p_success = base_rates.p_target
-        # Upside to the nearest target; downside from historical MAE.
+    else:
+        if base_rates.status == "ok" and base_rates.p_target is not None:
+            p_success = base_rates.p_target
+        else:
+            p_success = DEFAULT_P_SUCCESS
+            caveats.append(
+                "base rates not mined yet — using untested 50% prior; "
+                "size conservatively"
+            )
+
+        # Upside to the nearest target; downside from historical MAE when
+        # mined, else the sensor band σ as a proxy.
         primary_target = min(
             (v for v in upside.values() if v > snap.price),
             default=None,
         )
         if primary_target is not None:
             upside_pct = (primary_target / snap.price - 1.0) * 100.0
-            mae_pct = abs(base_rates.median_mae_pct or 0.0)
-            ev = (p_success * upside_pct - (1.0 - p_success) * mae_pct)
+            if base_rates.median_mae_pct is not None:
+                mae_pct = abs(base_rates.median_mae_pct)
+            else:
+                mae_pct = snap.sigma * 100.0
+            ev = p_success * upside_pct - (1.0 - p_success) * mae_pct
+
         if vol is not None and vol > 0:
             # Vol-target sizing: full size at/below 15% vol, halve per
             # multiple above; capped at 100%.
             size_hint_pct = min(100.0, (0.15 / vol) * 100.0)
-    else:
-        caveats.append("base rates not mined yet — EV unavailable; size conservatively")
 
     return QuantCase(
         ticker=ticker.upper(),
@@ -662,10 +679,12 @@ def reason_node(state: TradeDeskState) -> dict:
 # ====================================================================
 
 def verdict_node(state: TradeDeskState) -> dict:
-    """Convert reasoning + quant case into a verdict (Server A).
+    """Convert reasoning + quant case into a verdict (Server B, 7B).
 
-    Deterministic guards apply after parsing: invalid action → HOLD,
-    DISTRESS + BUY → forced HOLD (see :func:`apply_verdict`).
+    The verdict is the final summarizing agent in the chain — it runs on
+    the fast 7B model (Server B); the deep 35B model is reserved for the
+    reason node. Deterministic guards apply after parsing: invalid action
+    → HOLD, DISTRESS + BUY → forced HOLD (see :func:`apply_verdict`).
 
     Args:
         state: Current workflow state (``reasoning``, ``quant_cases``,
@@ -677,8 +696,8 @@ def verdict_node(state: TradeDeskState) -> dict:
     reasoning: dict[str, ReasoningResult] = state.get("reasoning", {})
     quant_cases: dict[str, QuantCase] = state.get("quant_cases", {})
     fundamentals: dict[str, FundamentalAssessment] = state.get("fundamentals", {})
-    base_url = state.get("base_url_a", "http://localhost:8080/v1")
-    model_name = state.get("model_name_a", "")
+    base_url = state.get("base_url_b", "http://localhost:8081/v1")
+    model_name = state.get("model_name_b", "")
 
     results: dict[str, TradeDeskVerdict] = {}
     errors: list[tuple[str, str]] = []
@@ -723,15 +742,21 @@ def verdict_node(state: TradeDeskState) -> dict:
 
 
 # ====================================================================
-# Node 7: Journal (SQLite + markdown report)
+# Node 7: Journal (SQLite + brief + full analyst output)
 # ====================================================================
 
 def journal_node(state: TradeDeskState) -> dict:
-    """Persist all verdicts to SQLite and write a markdown report.
+    """Persist verdicts to SQLite and write the two daily readout files.
 
     Appends one ``trade_decisions`` row per ticker (full quant + verdict
-    JSON for auditability and outcome scoring) and writes a human-review
-    report under ``src/agents/trade_desk/reports/``.
+    JSON for auditability and outcome scoring), then writes two files
+    under ``src/agents/trade_desk/reports/``:
+
+    - ``brief_<date>.md`` — the day's trading brief: candidates, analyst
+      verdicts, and empty sections the main agent fills in during the day.
+    - ``analysts_<date>.md`` — the full output of every analyst agent
+      (fundamentals, sensor snapshots, quant cases, reasoning, verdicts),
+      attached alongside the brief as main-agent context.
 
     Args:
         state: Full workflow state.
@@ -751,10 +776,16 @@ def journal_node(state: TradeDeskState) -> dict:
     errors: list[tuple[str, str]] = list(state.get("errors", []))
     replay = bool(state.get("replay", False))
 
+    snapshots: dict[str, list] = state.get("snapshots", {})
+
     _write_decisions(db_path, run_date, as_of, quant_cases, reasoning, verdicts)
-    report_path = _write_report(
+    brief_path = _write_brief(
         run_date, as_of, replay, tickers, candidates, quant_cases,
-        fundamentals, reasoning, verdicts, errors,
+        verdicts, errors,
+    )
+    analysts_path = _write_report(
+        run_date, as_of, replay, tickers, candidates, quant_cases,
+        fundamentals, reasoning, verdicts, errors, snapshots,
     )
 
     print(f"\n{'=' * 60}")
@@ -765,7 +796,8 @@ def journal_node(state: TradeDeskState) -> dict:
         if v:
             print(f"  {ticker}: {v.action} (conviction {v.conviction:.0%})")
     print(f"{'=' * 60}")
-    print(f"Report: {report_path}")
+    print(f"Brief:    {brief_path}")
+    print(f"Analysts: {analysts_path}")
     print(f"Decisions journaled to {db_path} (trade_decisions)\n")
 
     return {}
@@ -835,6 +867,111 @@ def _write_decisions(
     logger.info("Journaled %d decisions to %s", len(verdicts), db_path)
 
 
+def _write_brief(
+    run_date: str,
+    as_of: Optional[str],
+    replay: bool,
+    tickers: list[str],
+    candidates: dict[str, Candidate],
+    quant_cases: dict[str, QuantCase],
+    verdicts: dict[str, TradeDeskVerdict],
+    errors: list[tuple[str, str]],
+) -> Path:
+    """Write the day's trading brief (main-agent working document).
+
+    The brief carries the pre-market analyst output in compact form plus
+    empty sections the main agent fills in during the trading day. Full
+    per-agent detail lives in the companion analysts file.
+
+    Args:
+        run_date: Run date (YYYY-MM-DD).
+        as_of: Replay cutoff or None.
+        replay: Replay-mode flag.
+        tickers: Candidate tickers in order.
+        candidates: Screening provenance keyed by ticker.
+        quant_cases: Quant cases keyed by ticker.
+        verdicts: Verdicts keyed by ticker.
+        errors: Accumulated (ticker, message) errors.
+
+    Returns:
+        Path to the written brief file.
+    """
+    lines = [f"# Trading Brief — {run_date}"]
+    if as_of:
+        lines.append(f"**As-of date:** {as_of} (REPLAY — fundamentals advisory)")
+    lines.append("")
+    lines.append(
+        "_Pre-market draft from the trade desk workflow. The main agent "
+        "updates the sections below through the trading day. Full analyst "
+        f"detail: companion ``analysts_{run_date}_*.md`` file._"
+    )
+    lines.append("")
+
+    lines.append("## Candidates")
+    lines.append("")
+    lines.append("| Ticker | Screen reason | Score |")
+    lines.append("|--------|---------------|-------|")
+    for t in tickers:
+        c = candidates.get(t)
+        reason = (c.screening_reason if c else "") or "—"
+        score = f"{c.screen_score:.2f}" if c else "—"
+        lines.append(f"| {t} | {reason} | {score} |")
+    lines.append("")
+
+    lines.append("## Analyst verdicts (pre-market)")
+    lines.append("")
+    lines.append(
+        "| Ticker | Action | Conviction | Target | Stop | Size hint | Sensor |"
+    )
+    lines.append("|--------|--------|------------|--------|------|-----------|--------|")
+    for t in tickers:
+        v = verdicts.get(t)
+        qc = quant_cases.get(t)
+        if v is None:
+            lines.append(f"| {t} | — | — | — | — | — | — |")
+            continue
+        target = f"${v.target:.2f}" if v.target else "—"
+        stop = f"${v.stop:.2f}" if v.stop else "—"
+        size = f"{v.size_hint_pct:.1f}%" if v.size_hint_pct is not None else "—"
+        sensor = qc.sensor_id if qc else "—"
+        lines.append(
+            f"| {t} | {v.action} | {v.conviction:.0%} | {target} | {stop} "
+            f"| {size} | {sensor} |"
+        )
+    lines.append("")
+
+    ticker_errors: dict[str, list[str]] = {}
+    for t, msg in errors:
+        ticker_errors.setdefault(t, []).append(msg)
+    if ticker_errors:
+        lines.append("## ⚠️ Data issues")
+        for t, msgs in ticker_errors.items():
+            lines.append(f"- **{t}**: {'; '.join(msgs)}")
+        lines.append("")
+
+    lines.append("## Market context (main agent — fill in today)")
+    lines.append("")
+    lines.append("- [ ] Overnight / pre-market news review")
+    lines.append("- [ ] Index & sector direction")
+    lines.append("- [ ] Catalysts calendar for candidate names")
+    lines.append("")
+    lines.append("## Decisions & orders (main agent)")
+    lines.append("")
+    lines.append("- (none yet)")
+    lines.append("")
+    lines.append("## Intraday log (main agent)")
+    lines.append("")
+
+    report_dir = Path(__file__).parent / "reports"
+    report_dir.mkdir(parents=True, exist_ok=True)
+    tickers_str = "_".join(tickers) if tickers else "empty"
+    suffix = f"_asof_{as_of}" if as_of else ""
+    brief_path = report_dir / f"brief_{run_date}_{tickers_str}{suffix}.md"
+    brief_path.write_text("\n".join(lines))
+    logger.info("Brief written to %s", brief_path)
+    return brief_path
+
+
 def _write_report(
     run_date: str,
     as_of: Optional[str],
@@ -846,8 +983,13 @@ def _write_report(
     reasoning: dict[str, ReasoningResult],
     verdicts: dict[str, TradeDeskVerdict],
     errors: list[tuple[str, str]],
+    snapshots: Optional[dict] = None,
 ) -> Path:
-    """Write the human-review markdown report.
+    """Write the full per-agent analyst output file.
+
+    This is the complete output of every analyst agent in the chain —
+    attached alongside the brief as the main agent's context for the
+    trading day.
 
     Args:
         run_date: Run date (YYYY-MM-DD).
@@ -860,11 +1002,13 @@ def _write_report(
         reasoning: Reasoning results keyed by ticker.
         verdicts: Verdicts keyed by ticker.
         errors: Accumulated (ticker, message) errors.
+        snapshots: Sensor snapshots keyed by ticker (optional).
 
     Returns:
-        Path to the written report file.
+        Path to the written analysts file.
     """
-    lines = [f"# Trade Desk Run — {run_date}"]
+    snapshots = snapshots or {}
+    lines = [f"# Trade Desk Analyst Output — {run_date} (full per-agent detail)"]
     if as_of:
         lines.append(f"**As-of date:** {as_of} (REPLAY — fundamentals advisory)")
     lines.append("")
@@ -903,6 +1047,11 @@ def _write_report(
                 lines.append("- Cited inputs: " + "; ".join(v.cited_inputs))
             if v.parse_failed:
                 lines.append("- ⚠️ LLM output unparseable — HOLD fallback used")
+        snaps = snapshots.get(ticker, [])
+        if snaps:
+            lines.append("\n### Sensor snapshots")
+            for snap in snaps:
+                lines.append(format_snapshot_input(snap))
         if qc:
             lines.append("\n### Quant case")
             targets = ", ".join(f"{k}=${val:.2f}" for k, val in qc.upside_targets.items())
@@ -926,7 +1075,7 @@ def _write_report(
     report_dir.mkdir(parents=True, exist_ok=True)
     tickers_str = "_".join(tickers) if tickers else "empty"
     suffix = f"_asof_{as_of}" if as_of else ""
-    report_path = report_dir / f"{run_date}_{tickers_str}{suffix}.md"
+    report_path = report_dir / f"analysts_{run_date}_{tickers_str}{suffix}.md"
     report_path.write_text("\n".join(lines))
-    logger.info("Report written to %s", report_path)
+    logger.info("Analyst output written to %s", report_path)
     return report_path

@@ -1,114 +1,122 @@
 ---
 name: run-agent
-description: Start the local llama-server, verify it's running Llama 3.2 3B, and execute an agent workflow from src/agents/. Use this skill to run research or fundamental analysis agents locally.
+description: Start the local llama-servers and execute the trading agent workflows (screener, trade desk, daily prep, portfolio). Use this skill to produce the morning candidate list and trading brief, or to explore the market intraday.
 ---
 
-# Run Agent Skill — Local Agent Workflows
+# Run Agent Skill — Trading Workflows
 
-Starts the local Llama server, verifies the model, and runs an agent.
+## Model Servers
 
-## Workflow
+Two llama-server instances, started via `scripts/start_servers.sh`:
 
-### 1. Start the Server
-
-Start the server via `~/models/start.sh` — runs **Qwen 3.6-35B-A3B** on **port 8080** with 2 slots.
+| Server | Port | Model | Used for |
+|--------|------|-------|----------|
+| A | 8080 | Qwen4-35B-A3B (Q4_K_M) | Deep reasoning (trade desk `reason` node) |
+| B | 8081 | Qwen2.5-7B-Instruct (Q4_K_M) | Fast work: decline-cause classification, final verdict/brief, daily prep |
 
 ```bash
-~/models/start.sh
+scripts/start_servers.sh          # starts both, waits until ready
+curl -s http://127.0.0.1:8080/v1/models | python -m json.tool   # verify A
+curl -s http://127.0.0.1:8081/v1/models | python -m json.tool   # verify B
 ```
 
-Or import in Python (uses config defaults → port 8080, Qwen model):
+## Morning Routine (produce the candidate list + brief)
+
+### 1. Screen the universe → candidate list
+
+```bash
+python -m src.screening --screener drawdown_3m
+# optional filters: --sector technology --marketcap gt10b --min-volume 2000000
+python -m src.screening --list-screeners
+```
+
+Writes ranked candidates to the `screened_universe` SQLite table.
+
+### 2. Run the trade desk on the screened batch
+
+```bash
+python -m src.agents.trade_desk                    # latest screened batch
+python -m src.agents.trade_desk --tickers MCD ADBE  # explicit tickers
+python -m src.agents.trade_desk --as-of 2026-07-10  # replay mode (no lookahead)
+```
+
+Chain: intake → strategy sensors → fundamentals (7B) → quant → reason (35B) → **verdict (7B)** → journal.
+
+Produces TWO readout files in `src/agents/trade_desk/reports/`:
+
+- `brief_<date>_<tickers>.md` — the trading brief: candidates, verdict table,
+  and empty sections the main agent fills in during the day
+  (market context, decisions & orders, intraday log).
+- `analysts_<date>_<tickers>.md` — full output of every analyst agent
+  (sensor snapshots, quant cases, fundamentals + decline cause + evidence,
+  reasoning narratives + flags, verdicts). Attach alongside the brief as
+  main-agent context for the trading day.
+
+Also appends one row per ticker to `trade_decisions` in SQLite.
+
+### 3. Optional: daily prep brief for portfolio holdings
+
+```bash
+python -m src.agents.daily_prep --tickers AAPL MSFT GOOGL
+python -m src.agents.daily_prep --portfolio        # from SQLite portfolio table
+```
+
+Runs on Server B (7B). Report lands next to `src/agents/daily_prep/`.
+
+## Intraday Exploration CLIs (main agent toolbox)
+
+```bash
+# Real-time quotes / recent prices (yfinance)
+python -m src.ingest quote --tickers AAPL,MSFT
+
+# Real-time news (finnhub) — company and/or market
+python -m src.finnhub_news.cli_news AAPL NVDA --days 1
+python -m src.finnhub_news.cli_news --market --max 20
+
+# Real-time secondary data (finnhub): quote, P/E, market cap, beta, recs, earnings
+python -m src.finnhub_news.cli_metrics AAPL --recommendations --earnings
+python -m src.finnhub_news.cli_metrics AAPL --fields peBasic,marketCapitalization,beta
+
+# 10-K fundamentals (SEC EDGAR) — extract + cache
+python -m src.ingest fundamentals --tickers AAPL,MSFT
+python -m src.ingest query --ticker AAPL
+
+# Price history sync (yfinance → SQLite)
+python -m src.ingest technical --tickers AAPL,MSFT
+
+# Valuation / DCF
+python -m src.fundamentals.cli_valuation --help
+```
+
+## Programmatic Usage
 
 ```python
-from src.agents.server_manager import LlamaServerManager
+from src.agents.trade_desk.workflow import build_workflow
+from src.config import settings
 
-with LlamaServerManager() as manager:
-    print(f"Server ready: {manager.base_url}")
-    print(f"Model: {manager.model_name}")
-    print(f"Slots: {manager.available_slots}")
-    # ... run agents against manager.base_url ...
+# Trade desk (defaults: A=:8080 reason, B=:8081 verdict + decline-cause)
+graph = build_workflow()
+result = graph.invoke({...})  # see src/agents/trade_desk/cli.py for state keys
+
+# Daily prep (Server B / 7B)
+from src.agents.daily_prep.workflow import build_workflow as build_daily
 ```
-
-### 2. Verify Qwen 3.6-35B-A3B
-
-Confirm the server is running the correct model:
-
-```bash
-# Check the model endpoint
-curl -s http://127.0.0.1:8080/v1/models | python -m json.tool
-
-# Quick test — should complete with Qwen 3.6-35B-A3B
-curl -s http://127.0.0.1:8080/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "/Users/sully/models/qwen3.6-35b-a3b/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf",
-    "messages": [{"role": "user", "content": "Hi"}],
-    "max_tokens": 5
-  }' | python -c "import sys,json; print(json.load(sys.stdin)['choices'][0]['message']['content'])"
-```
-
-### 3. Run an Agent
-
-Choose an agent from `src/agents/` and execute it:
-
-#### Research Agent (recent news & market activity)
-
-```bash
-# CLI — auto-starts server, runs, and shuts down
-python -m src.agents.research_agent NFLX
-
-# CLI with debug output
-python -m src.agents.research_agent NFLX --debug
-```
-
-Output: Markdown report at `src/agents/ticker_news/NFLX_research.md`
-
-#### Fundamental Analysis Agent (10-K extraction, valuation, recommendation)
-
-```bash
-# Server should already be running on port 8080
-python -m src.agents.analysis_cli NFLX
-# or with custom model/base-url
-python -m src.agents.analysis_cli NFLX --base-url http://127.0.0.1:8080/v1
-```
-
-Output: Markdown + JSON reports at `src/agents/ticker_news/`
-
-#### Programmatic Usage (uses config defaults → port 8080, Qwen model)
-
-```python
-from src.agents.research_agent import run_research_agent
-from src.agents.analysis_graph import run_fundamental_analysis
-
-base_url = "http://127.0.0.1:8080/v1"
-model_name = "/Users/sully/models/qwen3.6-35b-a3b/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf"
-
-# Research agent
-result = run_research_agent(ticker="AAPL", base_url=base_url, model_name=model_name)
-print(result["news_summary"])
-
-# Fundamental analysis
-result2 = run_fundamental_analysis(ticker="NVDA", base_url=base_url, model_name=model_name)
-print(f"Action: {result2.action}, Confidence: {result2.confidence:.0%}")
-```
-
-## Available Agents
-
-| Agent | File | Entry Point | What it does |
-|-------|------|-------------|-------------|
-| Research | `research_agent.py` | `python -m src.agents.research_agent <TICKER>` | News aggregation + LLM summary |
-| Fundamental Analysis | `analysis_graph.py` | `python -m src.agents.analysis_cli <TICKER>` | 10-K extraction, valuation, peer comparison, recommendation |
 
 ## Troubleshooting
 
-- **Server won't start** — Check that `~/models/start.sh` runs and the GGUF file exists
-- **Model not responding** — Server may still be loading; `llama-server` needs ~30-60s on first start for 35B models
-- **Port conflict** — Server runs on **8080**; check with `lsof -i :8080`
-- **Kill stale server** — `kill $(lsof -t -i :8080)` or `pkill -f llama-server`
+- **Preflight fails** — servers not up; run `scripts/start_servers.sh`.
+- **Port conflict** — `lsof -i :8080` / `lsof -i :8081`; kill stale with
+  `kill $(lsof -ti:8080)`.
+- **NEVER kill a llama-server serving the coding agent session** — check
+  which port it's on first; the trading workflows need 8080/8081.
+- **Slow reason node** — 35B on long prompts takes ~1-2 min/ticker; 12
+  tickers ≈ 15-25 min total. Run in background if needed.
+- **Base rates unavailable** — EV is None until the setup library is mined
+  (`trade_desk_agent_plan.md` units #7/#8); size conservatively.
 
 ## Rules
-- **NEVER kill the llama-server process** — It serves your coding agent sessions; use `pkill` only as absolute last resort
-- Always verify the model before running agents — wrong model = wrong results
-- Use `--debug` flag to inspect raw search results and LLM output
-- Output reports are saved to `src/agents/ticker_news/<TICKER>_*.md`
-- Server uses contiguous batching with 2 slots — no manual slot management needed
+
+- Advisory only — no auto-trading (AGENTS.md).
+- The main agent (not the workflow) makes final buy/sell decisions; the
+  brief's "Decisions & orders" and "Intraday log" sections are theirs.
+- Cite the analysts file when explaining a verdict.

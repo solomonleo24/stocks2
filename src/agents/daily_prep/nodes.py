@@ -21,7 +21,6 @@ from typing import Optional
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 
-from src.config import settings
 from src.ingest.technical_storage import TechnicalStorage, get_technical_or_fetch
 
 from . import prompts as p
@@ -49,7 +48,9 @@ logger = logging.getLogger(__name__)
 # Default paths
 DEFAULT_DB = "data/stocks.db"
 DEFAULT_BASE_URL = "http://localhost:8081/v1"
-DEFAULT_MODEL = settings.llama_cpp.model
+# Server B runs Qwen2.5-7B — use its explicit path (the .env-derived
+# default may point at a GGUF served on another port).
+DEFAULT_MODEL = "/Users/sully/models/qwen2.5-7b/Qwen2.5-7B-Instruct-Q4_K_M.gguf"
 
 
 # ====================================================================

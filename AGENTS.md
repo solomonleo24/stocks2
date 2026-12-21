@@ -83,6 +83,29 @@ stocks/
 └── docs/                # Research notes, architecture docs
 ```
 
+## Daily Trading Workflow (main agent drives)
+
+The agent workflows in `src/agents/` are **jr analysts** — the main agent
+(the coding assistant) is the driver and makes the final buy/sell/hold
+decisions. Morning routine:
+
+1. **Screen** — `python -m src.screening --screener drawdown_3m` writes the
+candidate list to `screened_universe`.
+2. **Trade desk** — `python -m src.agents.trade_desk` consumes the batch and
+writes TWO files to `src/agents/trade_desk/reports/`:
+   - `brief_<date>_<tickers>.md` — the trading brief; the main agent updates
+     its "Market context", "Decisions & orders", and "Intraday log"
+     sections throughout the day.
+   - `analysts_<date>_<tickers>.md` — full output of every analyst agent;
+     attached alongside the brief as context at the start of the day.
+3. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
+   `python -m src.finnhub_news.cli_news`, `python -m src.finnhub_news.cli_metrics`,
+   `python -m src.ingest fundamentals` (10-Ks). See the `run-agent` skill.
+
+Model split: Server A `:8080` = Qwen4-35B (deep reasoning), Server B
+`:8081` = Qwen2.5-7B (decline-cause classification, **final verdict/brief**,
+daily prep). Servers: `scripts/start_servers.sh`.
+
 ## Development Workflow
 
 1. **Add data** — Run ingestion scripts in `src/ingest/` to pull and chunk data into ChromaDB

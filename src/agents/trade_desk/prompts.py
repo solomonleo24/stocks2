@@ -63,9 +63,9 @@ Consider, in order:
    large is the z-score and the distance to trigger?
 2. The DECLINE CAUSE: FLOW supports buying the dislocation; DISTRESS
    blocks entry regardless of signal; UNCLEAR demands caution.
-3. The QUANT CASE: upside targets, base-rate probability, expected value.
-   If P(success) or EV are marked unavailable (base rates not mined),
-   demand materially higher conviction before supporting any entry.
+3. The QUANT CASE: upside targets, probability, expected value.
+   When P(success) is an untested 50% prior (base rates not mined yet),
+   demand materially stronger evidence before supporting any entry.
 
 You have VETO power: you may reject an entry the sensor proposes, but you
 must cite specific numbers from the inputs to justify the veto. You may
@@ -108,9 +108,9 @@ Rules:
   margins, probabilities). Never invent numbers.
 - If the analyst flagged entry_supported=false or the decline cause is
   DISTRESS, do not output BUY.
-- When base rates are unavailable (P(success)/EV unavailable), cap
-  conviction at 0.5 and set size_hint_pct to null unless the quant case
-  provides its own sizing.
+- When P(success) is an untested 50% prior (base rates not mined yet),
+  cap conviction at 0.5 and set size_hint_pct to null unless the quant
+  case provides its own sizing.
 - Targets/stops must come from the provided levels (band targets, line,
   DCF fair value) — do not fabricate prices.
 

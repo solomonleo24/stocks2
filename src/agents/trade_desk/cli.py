@@ -6,8 +6,8 @@ Usage:
     python -m src.agents.trade_desk --as-of 2026-07-10   # replay mode
 
 Requires both llama-servers running (scripts/start_servers.sh):
-    Server A :8080 — Qwen4-35B (reason/verdict)
-    Server B :8081 — Qwen2.5-7B (decline-cause classification)
+    Server A :8080 — Qwen4-35B (reason)
+    Server B :8081 — Qwen2.5-7B (decline-cause + final verdict/brief)
 
 Advisory only — no auto-trading (AGENTS.md).
 """
@@ -36,7 +36,9 @@ DEFAULT_MODEL_A = (
     "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf"
 )
 DEFAULT_URL_B = "http://localhost:8081/v1"
-DEFAULT_MODEL_B = settings.llama_cpp.model
+DEFAULT_MODEL_B = (
+    "/Users/sully/models/qwen2.5-7b/Qwen2.5-7B-Instruct-Q4_K_M.gguf"
+)
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -74,7 +76,7 @@ Examples:
     )
     parser.add_argument(
         "--base-url-a", default=DEFAULT_URL_A,
-        help=f"Server A URL for reason/verdict (default: {DEFAULT_URL_A})",
+        help=f"Server A URL for the reason node (default: {DEFAULT_URL_A})",
     )
     parser.add_argument(
         "--model-a", default=DEFAULT_MODEL_A,
@@ -82,11 +84,11 @@ Examples:
     )
     parser.add_argument(
         "--base-url-b", default=DEFAULT_URL_B,
-        help=f"Server B URL for decline-cause (default: {DEFAULT_URL_B})",
+        help=f"Server B URL for decline-cause + verdict (default: {DEFAULT_URL_B})",
     )
     parser.add_argument(
         "--model-b", default=DEFAULT_MODEL_B,
-        help="Server B model name (default: config llama_cpp.model)",
+        help="Server B model name (default: Qwen2.5-7B GGUF path)",
     )
     parser.add_argument(
         "--db", default="data/stocks.db",

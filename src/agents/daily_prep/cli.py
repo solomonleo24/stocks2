@@ -16,8 +16,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+from .nodes import DEFAULT_MODEL
 from .workflow import build_workflow
-from src.config import settings
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -154,7 +154,7 @@ def main(argv: list[str] | None = None) -> None:
         "synthesis": {},
         "verdict": {},
         "base_url_b": args.base_url,
-        "model_name_b": args.model or settings.llama_cpp.model,
+        "model_name_b": args.model or DEFAULT_MODEL,
         "errors": [],  # list of (ticker, msg) tuples, merged via operator.add
     }
 

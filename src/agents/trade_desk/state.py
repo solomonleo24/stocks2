@@ -48,10 +48,10 @@ class TradeDeskState(TypedDict, total=False):
         fundamentals: Ticker → FundamentalAssessment.
         quant_cases: Ticker → QuantCase from the deterministic quant node.
         reasoning: Ticker → ReasoningResult from Server A.
-        verdicts: Ticker → TradeDeskVerdict from Server A.
-        base_url_a: Server A URL (Qwen4-35B, reason/verdict nodes).
+        verdicts: Ticker → TradeDeskVerdict from Server B.
+        base_url_a: Server A URL (Qwen4-35B, reason node).
         model_name_a: Server A model name (full GGUF path).
-        base_url_b: Server B URL (Qwen2.5-7B, decline-cause node).
+        base_url_b: Server B URL (Qwen2.5-7B, decline-cause + verdict nodes).
         model_name_b: Server B model name (full GGUF path).
         db_path: SQLite database path.
         sensors: Enabled sensor ids for the strategy node.

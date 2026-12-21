@@ -6,8 +6,8 @@ Builds a compiled graph with 7 sequential nodes:
   3. fundamental — decline-cause classification (FLOW/DISTRESS/UNCLEAR)
   4. quant       — deterministic quantification (THE CORE)
   5. reason      — Server A (Qwen4-35B) analyst narrative
-  6. verdict     — Server A structured JSON decision (+ deterministic gates)
-  7. journal     — SQLite trade_decisions + markdown report
+  6. verdict     — Server B (Qwen2.5-7B) structured JSON (+ deterministic gates)
+  7. journal     — SQLite trade_decisions + brief + full analyst output
 
 Flow:
   START → intake → strategy → fundamental → quant → reason → verdict → journal → END
