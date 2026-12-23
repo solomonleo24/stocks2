@@ -79,14 +79,29 @@ class ValuationMultiples:
         if raw.revenue and ev:
             ev_revenue = ev / raw.revenue
 
-        fcf_per_share = (raw.free_cash_flow or 0) / shares
+        fcf_per_share = None
+        if shares and shares > 0 and raw.free_cash_flow is not None:
+            fcf_per_share = raw.free_cash_flow / shares
+
+        # A negative P/FCF is meaningless — negative-FCF names are judged
+        # on runway/burn instead (see CashRunway).
         pfcf = None
-        if fcf_per_share and fcf_per_share != 0:
+        if fcf_per_share and fcf_per_share > 0:
             pfcf = stock_price / fcf_per_share
 
         fcf_yield = None
-        if stock_price and stock_price > 0:
-            fcf_yield = fcf_per_share / stock_price
+        if stock_price and stock_price > 0 and fcf_per_share is not None:
+            raw_yield = fcf_per_share / stock_price
+            # |yield| > 100% implies a suspect share count or FCF figure
+            # (e.g. the GTM 4.5e10% print) — drop it rather than mislead
+            # the verdict prompt.
+            if abs(raw_yield) <= 1.0:
+                fcf_yield = raw_yield
+            else:
+                logger.warning(
+                    "Implausible FCF yield %.1f%% — share/FCF data "
+                    "suspect; reporting None", raw_yield * 100
+                )
 
         dividend_yield = None
         if raw.dividends_paid is not None and shares:

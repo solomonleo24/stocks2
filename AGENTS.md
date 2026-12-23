@@ -83,28 +83,48 @@ stocks/
 └── docs/                # Research notes, architecture docs
 ```
 
-## Daily Trading Workflow (main agent drives)
+## Daily Trading Workflow (Pi orchestrates)
 
-The agent workflows in `src/agents/` are **jr analysts** — the main agent
-(the coding assistant) is the driver and makes the final buy/sell/hold
-decisions. Morning routine:
+There is ONE agent: `src/agents/verdict/` — a compressed pipeline
+(technical → fundamental → news → **one 7B LLM call** → report) that
+produces an **INVEST / DISTRESSED / WATCH** verdict per ticker with a
+fundamentals + news + projection analysis. Pi (the coding assistant)
+is the orchestrator and makes the final decisions. See the
+`stock-screen` skill.
 
 1. **Screen** — `python -m src.screening --screener drawdown_3m` writes the
 candidate list to `screened_universe`.
-2. **Trade desk** — `python -m src.agents.trade_desk` consumes the batch and
-writes TWO files to `src/agents/trade_desk/reports/`:
-   - `brief_<date>_<tickers>.md` — the trading brief; the main agent updates
-     its "Market context", "Decisions & orders", and "Intraday log"
-     sections throughout the day.
-   - `analysts_<date>_<tickers>.md` — full output of every analyst agent;
-     attached alongside the brief as context at the start of the day.
-3. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
+2. **Verdict** — `python -m src.agents.verdict --tickers X Y Z` writes a
+markdown report to `src/agents/verdict/reports/`.
+3. **Trade** — for INVEST tickers only, apply the signals strategies in
+`src/signals/` via the walk-forward backtest engine
+(`src/backtest/engine.py::run_backtest`) to plan entries/exits.
+4. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
    `python -m src.finnhub_news.cli_news`, `python -m src.finnhub_news.cli_metrics`,
-   `python -m src.ingest fundamentals` (10-Ks). See the `run-agent` skill.
+   `python -m src.ingest fundamentals` (10-Ks).
 
-Model split: Server A `:8080` = Qwen4-35B (deep reasoning), Server B
-`:8081` = Qwen2.5-7B (decline-cause classification, **final verdict/brief**,
-daily prep). Servers: `scripts/start_servers.sh`.
+Model: Server B `:8081` = Qwen2.5-7B (the single verdict call).
+Servers: `scripts/start_servers.sh`.
+
+## Night / Morning Check-in
+
+Two check-ins per trading day (night before, morning of). **A news pull is
+part of every check-in.** Finnhub is the news source — the Robinhood MCP
+has no news feed:
+
+```bash
+python -m src.finnhub_news.cli_news <tickers> --days 1 --market
+```
+
+Plus Robinhood MCP context: `get_earnings_calendar` (7d, high market cap)
+for report risk. For the ETF program, each check-in also runs the regime
+CLI (`python -m src.strategy.etf_regime --tickers SPY,QQQ,SPYM`), compares
+`state.json` runs for regime flips, and cross-checks proposals against
+live chains — see the `etf-regime` skill. **All option pricing presented
+to the human (credits, marks, IV, deltas, POP) must come from live
+Robinhood chain quotes via MCP — never the CLI's synthetic BS numbers.**
+Advisory only: no trade executes without explicit per-trade approval
+(Agent Rules).
 
 ## Development Workflow
 
@@ -124,7 +144,11 @@ daily prep). Servers: `scripts/start_servers.sh`.
 - Propose trading strategies with reasoning
 
 ### What I should NOT do:
-- Execute real trades or connect to broker APIs (no auto-trading yet)
+- Execute trades without the human's explicit per-trade approval (no
+  auto-trading). The Robinhood MCP is connected for reads/analysis; the
+  `place_*` order tools run only after an explicit in-session approval of
+  that specific order — and the broker enforces a second gate in-app
+  (`human_must_approve_trades=true`).
 - Modify data in `data/` directly — use ingestion pipelines
 - Hardcode API keys or credentials
 - Commit `data/` directory (git-ignored)

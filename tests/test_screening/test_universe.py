@@ -20,6 +20,12 @@ from src.screening.models import UniverseEntry
 FIXTURE = Path(__file__).parent / "fixtures" / "nasdaq_screener_page.json"
 
 
+@pytest.fixture(autouse=True)
+def _isolate_universe_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redirect the universe cache to a temp file so tests never touch data/."""
+    monkeypatch.setattr(uni, "_DEFAULT_CACHE_PATH", tmp_path / "universe_cache.json")
+
+
 class FakeResponse:
     """Minimal stand-in for httpx.Response."""
 
@@ -227,3 +233,78 @@ def test_fetch_universe_empty_raises(monkeypatch: pytest.MonkeyPatch) -> None:
 
     with pytest.raises(ValueError, match="no rows"):
         uni.fetch_universe(sector="nonexistent")
+
+
+def test_fetch_universe_cache_hit_skips_network(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uni.httpx, "Client", FailingClient)
+    browser_calls = _stub_browser(monkeypatch, [_load_payload()])
+
+    first = uni.fetch_universe(sector="technology", marketcap="mega")
+    # Second call with the same params must not touch the network.
+    second = uni.fetch_universe(sector="technology", marketcap="mega")
+
+    assert [e.ticker for e in second] == [e.ticker for e in first]
+    assert second[0].name == first[0].name
+    assert second[0].market_cap == first[0].market_cap
+    assert len(browser_calls) == 1  # only the first (cold) call hit the network
+
+
+def test_fetch_universe_use_cache_false_bypasses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(uni.httpx, "Client", lambda *a, **k: FakeClient([_load_payload()]))
+    calls = {"n": 0}
+    real_collect = uni._collect_entries
+
+    def counting_collect(*a, **k):
+        calls["n"] += 1
+        return real_collect(*a, **k)
+
+    monkeypatch.setattr(uni, "_collect_entries", counting_collect)
+    uni.fetch_universe(marketcap="mega")
+    uni.fetch_universe(marketcap="mega", use_cache=False)
+    assert calls["n"] == 2  # cache bypassed — second call hit the network path
+
+def test_is_common_equity_patterns() -> None:
+    from src.screening.models import UniverseEntry
+    from src.screening.universe import is_common_equity
+
+    def entry(name: str) -> UniverseEntry:
+        return UniverseEntry(ticker="X", name=name)
+
+    # Dropped: non-common-equity security types.
+    for name in (
+        "Agility Robotics, Inc. Warrants",
+        "Wearable Devices Ltd. Warrant",
+        "i-80 Gold Corp. Warrants, each warrant exercisable for one Common Share",
+        "Chimera Investment Corporation 9.000% Senior Notes due 2029",
+        "Adamas Trust, Inc. 7.875% Series E Fixed-to-Floating Rate Cumulative Redeemable Preferred Stock",
+        "UMB Financial Corporation Depositary Shares Each Representing a 1/400th Interest in a Share of 7.750% Perpetual Preferred Stock, Series B",
+        "Some Co. Units",
+        "Some Co. When-Issued",
+        "Some Co. Rights",
+        "XYZ Corp 6.50% Debentures",
+    ):
+        assert not is_common_equity(entry(name)), name
+
+    # Kept: common stock and common-equity ADRs.
+    for name in (
+        "Adamas Trust, Inc. Common Stock",
+        "RLX Technology Inc. American Depositary Shares, each representing the right to receive one (1) Class A ordinary share",
+        "Jinko Holdings Limited American Depositary Shares (each representing 4 Ordinary Shares)",
+        "DRDGOLD Limited American Depositary Shares",
+        "",  # empty name (--tickers overrides) passes
+    ):
+        assert is_common_equity(entry(name)), name
+
+
+def test_filter_common_equity_drops_and_keeps() -> None:
+    from src.screening.models import UniverseEntry
+    from src.screening.universe import filter_common_equity
+
+    entries = [
+        UniverseEntry(ticker="ADAM", name="Adamas Trust, Inc. Common Stock"),
+        UniverseEntry(ticker="ADAMM", name="Adamas Trust Preferred Stock"),
+        UniverseEntry(ticker="NAMSW", name="NewAmsterdam Pharma Company N.V. Warrant"),
+        UniverseEntry(ticker="RLX", name="RLX Technology Inc. American Depositary Shares"),
+    ]
+    kept = filter_common_equity(entries)
+    assert [e.ticker for e in kept] == ["ADAM", "RLX"]

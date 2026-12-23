@@ -282,6 +282,66 @@ def _calc_camarilla_pivots(high: float, low: float, close: float) -> dict:
     }
 
 
+def calc_realized_vol(tech: "TechnicalRaw", lookback: int = 20) -> float:
+    """Calculate annualized realized volatility over the last n closes.
+
+    Std (ddof=1) of simple daily returns over the most recent ``lookback``
+    returns, annualized by sqrt(252). Only the last ``lookback + 1``
+    closes are used.
+
+    Args:
+        tech: TechnicalRaw instance with close prices.
+        lookback: Number of daily returns (ticks back) to use.
+
+    Returns:
+        Annualized realized volatility as a decimal (e.g. 0.15 = 15%).
+
+    Raises:
+        ValueError: If close data is missing, contains non-positive
+            prices, or holds fewer than ``lookback + 1`` observations.
+    """
+    if tech.close is None or len(tech.close) == 0:
+        raise ValueError("TechnicalRaw has no close data")
+    if lookback < 1:
+        raise ValueError(f"lookback must be >= 1, got {lookback}")
+    if len(tech.close) < lookback + 1:
+        raise ValueError(
+            f"Insufficient data for realized vol: {len(tech.close)} closes "
+            f"(need >= {lookback + 1} for lookback={lookback})"
+        )
+    closes = np.asarray(tech.close[-(lookback + 1):], dtype=float)
+    if np.any(closes <= 0):
+        raise ValueError("Realized vol requires strictly positive closes")
+    returns = np.diff(closes) / closes[:-1]
+    return float(np.std(returns, ddof=1) * np.sqrt(252))
+
+
+def calc_ibs(tech: "TechnicalRaw") -> Optional[float]:
+    """Calculate the Inside Bar Strength (IBS) at the latest bar.
+
+    ``IBS = (close - low) / (high - low)`` on the most recent bar.
+    Values near 0 mark closes at the session low (exhaustion/panic);
+    values near 1 mark closes at the session high.
+
+    Args:
+        tech: TechnicalRaw instance with OHLC data.
+
+    Returns:
+        IBS in [0, 1] as float, or None if data is missing or the
+        latest bar has a zero range (high == low).
+    """
+    if tech.high is None or tech.low is None or tech.close is None:
+        return None
+    if len(tech.close) == 0:
+        return None
+    high = float(tech.high[-1])
+    low = float(tech.low[-1])
+    close = float(tech.close[-1])
+    if high <= low:
+        return None
+    return (close - low) / (high - low)
+
+
 def calc_window_stats(
     tech: "TechnicalRaw",
     field: str = "close",

@@ -11,6 +11,7 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import math
 from typing import Optional
 
 import yfinance as yf
@@ -110,8 +111,15 @@ def sync_technical(
 
     # Build OHLCV rows for DB insertion
     rows: list[tuple[str, float, float, float, float, int]] = []
+    skipped = 0
     for date, row in hist.iterrows():
         date_str = date.strftime("%Y-%m-%d")
+        # yfinance can return partial bars (NaN OHLC with a valid volume);
+        # float(nan) would be stored as NULL by SQLite and poison downstream
+        # math (e.g. np.diff on None). Skip incomplete bars instead.
+        if any(math.isnan(float(row[c])) for c in ("Open", "High", "Low", "Close")):
+            skipped += 1
+            continue
         rows.append((
             date_str,
             float(row["Open"]),
@@ -120,6 +128,9 @@ def sync_technical(
             float(row["Close"]),
             int(row["Volume"]),
         ))
+    if skipped:
+        logger.warning("Skipped %d partial rows with NaN OHLC for %s",
+                       skipped, ticker_upper)
 
     if dry_run:
         logger.info("Dry run — would insert %d rows for %s", len(rows), ticker_upper)

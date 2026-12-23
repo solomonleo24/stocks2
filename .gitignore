@@ -41,3 +41,6 @@ src/agents/trade_desk/reports/
 
 # Portfolio agent generated reports
 src/agents/portfolio/reports/
+
+# Verdict agent generated reports
+src/agents/verdict/reports/

@@ -76,10 +76,22 @@ class PriceWindow:
 
 @dataclass(frozen=True)
 class Candidate:
-    """A universe entry paired with its fetched price window."""
+    """A universe entry paired with its fetched price window.
+
+    Attributes:
+        entry: The universe entry for this ticker.
+        prices: Daily OHLCV window.
+        enrichment: Optional non-price data attached by the orchestrator,
+            keyed by consumer: ``"valuation"`` →
+            :class:`src.screening.enrich.EnrichmentMetrics` and
+            ``"insider"`` →
+            :class:`src.openinsider.aggregate.InsiderClusterStats`.
+            Screeners treat a missing key as ``no_data`` (never crash).
+    """
 
     entry: UniverseEntry
     prices: PriceWindow
+    enrichment: dict = field(default_factory=dict)
 
 
 @dataclass

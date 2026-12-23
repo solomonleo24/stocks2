@@ -24,10 +24,14 @@ history.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
+import os
 import re
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 from urllib.parse import urlencode
 
@@ -38,6 +42,17 @@ from .models import UniverseEntry
 logger = logging.getLogger(__name__)
 
 SCREENING_API_URL = "https://api.nasdaq.com/api/screener/stocks"
+
+# Same-day JSON cache for universe pulls. The Nasdaq endpoint is slow and
+# bot-gated (httpx timeouts + browser fallback cost ~30-90s per call), and
+# the same sector/marketcap universe is usually screened repeatedly within
+# one day. Cache entries expire at the next UTC midnight.
+_DEFAULT_CACHE_PATH = Path("data") / "universe_cache.json"
+
+# In "auto" mode the httpx probe uses a shortened timeout so the (reliable)
+# browser fallback kicks in quickly instead of burning the full timeout on
+# retries against a network where Akamai drops plain clients.
+_AUTO_PROBE_TIMEOUT_SEC = 10.0
 
 # Market-cap filter values, confirmed against the live API's filters metadata
 # (tableonly=false responses include a `filters` block listing these).
@@ -349,17 +364,107 @@ def _iter_pages_browser(params: dict, timeout_ms: float):
             browser.close()
 
 
+def _cache_key(sector: Optional[str], marketcap: Optional[str], min_volume: Optional[float]) -> str:
+    """Build the cache key for a universe query."""
+    return json.dumps(
+        {"sector": sector, "marketcap": marketcap, "min_volume": min_volume},
+        sort_keys=True,
+    )
+
+
+def _load_cached_universe(
+    key: str, cache_path: Path
+) -> Optional[list[UniverseEntry]]:
+    """Return today's cached entries for a key, or None if stale/missing."""
+    try:
+        raw = json.loads(cache_path.read_text())
+    except (OSError, ValueError):
+        return None
+    record = (raw or {}).get(key)
+    if not record:
+        return None
+    if record.get("fetched_date") != datetime.now(timezone.utc).strftime("%Y-%m-%d"):
+        return None
+    try:
+        return [UniverseEntry(**e) for e in record.get("entries", [])]
+    except (TypeError, ValueError):
+        return None
+
+
+def _save_cached_universe(key: str, entries: list[UniverseEntry], cache_path: Path) -> None:
+    """Persist entries under a cache key (atomic write, same-day expiry)."""
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            raw = json.loads(cache_path.read_text())
+        except (OSError, ValueError):
+            raw = {}
+        raw[key] = {
+            "fetched_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "entries": [dataclasses.asdict(e) for e in entries],
+        }
+        tmp = cache_path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(raw))
+        os.replace(tmp, cache_path)
+    except OSError as exc:
+        logger.warning("Universe cache write failed (%s) — continuing without cache", exc)
+
+
+# Nasdaq security types that are not common-equity stock: warrants, rights,
+# when-issued placeholders, units, debt (notes/bonds/debentures), and
+# preferred stock. Matched against the entry NAME (reliable — e.g. "Agility
+# Robotics, Inc. Warrants"). "American Depositary Shares" (ADRs) are
+# deliberately KEPT — they are common-equity and trade like stock.
+_NON_EQUITY_NAME = re.compile(
+    r"warrant|rights\b|when[- ]issued|\bunits?\b|\bnotes?\b|preferred"
+    r"|debenture|\bbonds?\b|convertible",
+    re.IGNORECASE,
+)
+
+
+def is_common_equity(entry: UniverseEntry) -> bool:
+    """True when the entry's name looks like common-equity stock.
+
+    Args:
+        entry: Universe entry (``name`` may be empty — empty names pass).
+
+    Returns:
+        False for warrants, rights, units, when-issued tickers, notes,
+        bonds, and preferred stock; True otherwise.
+    """
+    return not _NON_EQUITY_NAME.search(entry.name or "")
+
+
+def filter_common_equity(entries: list[UniverseEntry]) -> list[UniverseEntry]:
+    """Drop non-common-equity entries (warrants, notes, preferred, ...).
+
+    Args:
+        entries: Raw universe entries.
+
+    Returns:
+        Entries whose names look like common-equity stock.
+    """
+    kept = [e for e in entries if is_common_equity(e)]
+    dropped = len(entries) - len(kept)
+    if dropped:
+        logger.info("Dropped %d non-common-equity entries (warrants/notes/preferred)", dropped)
+    return kept
+
+
 def fetch_universe(
     sector: Optional[str] = None,
     marketcap: Optional[str] = None,
     min_volume: Optional[float] = None,
     timeout: float = 30.0,
     use_browser: Optional[bool] = None,
+    use_cache: bool = True,
+    cache_path: Optional[str] = None,
 ) -> list[UniverseEntry]:
-    """Pull the universe of tickers live from the Nasdaq screener API.
+    """Pull the universe of tickers from the Nasdaq screener API.
 
-    Every call hits the network — there is deliberately no cache, so the
-    screener can be rerun daily against fresh data.
+    Results are cached per query for the current UTC day (``use_cache``)
+    so repeated screens within a day skip the slow, bot-gated endpoint
+    entirely. Pass ``use_cache=False`` to force a live pull.
 
     Args:
         sector: Sector filter passed to the API (see KNOWN_SECTORS).
@@ -369,6 +474,9 @@ def fetch_universe(
         timeout: Per-request timeout in seconds.
         use_browser: None = auto (httpx first, Playwright fallback on
             failure); True = browser only; False = httpx only.
+        use_cache: Serve from / store in the same-day universe cache.
+        cache_path: Override the cache file location (default
+            ``data/universe_cache.json``).
 
     Returns:
         Deduplicated list of UniverseEntry, in API order.
@@ -379,15 +487,31 @@ def fetch_universe(
             browser paths respectively).
     """
     params = _build_params(sector, marketcap)
+    path = Path(cache_path) if cache_path else _DEFAULT_CACHE_PATH
+    key = _cache_key(sector, marketcap, min_volume)
+
+    if use_cache:
+        cached = _load_cached_universe(key, path)
+        if cached:
+            logger.info(
+                "Universe cache HIT: %d entries (params=%s, same-day)", len(cached), params
+            )
+            return cached
 
     if use_browser is True:
         entries = _collect_entries(_iter_pages_browser(params, timeout * 1000), sector or "", min_volume)
     elif use_browser is False:
         entries = _collect_entries(_iter_pages_httpx(params, timeout), sector or "", min_volume)
     else:
-        # Auto: fast path first, browser fallback on transport failure.
+        # Auto: fast probe first (short timeout — Akamai drops plain clients
+        # on many networks and the full retry ladder is wasted time), then
+        # browser fallback.
         try:
-            entries = _collect_entries(_iter_pages_httpx(params, timeout), sector or "", min_volume)
+            entries = _collect_entries(
+                _iter_pages_httpx(params, min(timeout, _AUTO_PROBE_TIMEOUT_SEC)),
+                sector or "",
+                min_volume,
+            )
         except (httpx.HTTPError, RuntimeError) as exc:
             logger.warning(
                 "httpx transport failed (%s) — falling back to headless browser", exc
@@ -403,4 +527,7 @@ def fetch_universe(
         )
 
     logger.info("Universe fetch: %d entries (params=%s)", len(entries), params)
-    return list(entries.values())
+    entry_list = list(entries.values())
+    if use_cache:
+        _save_cached_universe(key, entry_list, path)
+    return entry_list

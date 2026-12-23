@@ -81,7 +81,7 @@ llama-server \
   --flash-attn on \
   --host 127.0.0.1 \
   --port 8081 \
-  --parallel 1 \
+  --parallel 4 \
   --threads 4 \
   --threads-batch 4 \
   --cont-batching \

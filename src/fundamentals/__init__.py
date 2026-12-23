@@ -10,6 +10,7 @@ from .dataclass import (
     StrategySummary,
 )
 from .valuation import ValuationMultiples
+from .runway import CashRunway
 from .extraction import FundamentalExtractor
 
 try:
@@ -24,6 +25,7 @@ try:
         "CashFlowQuality",
         "StrategySummary",
         "ValuationMultiples",
+        "CashRunway",
         "FundamentalExtractor",
         "StrategyExtractor",
     ]
@@ -37,5 +39,6 @@ except ImportError:
         "CashFlowQuality",
         "StrategySummary",
         "ValuationMultiples",
+        "CashRunway",
         "FundamentalExtractor",
     ]

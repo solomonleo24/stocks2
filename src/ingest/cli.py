@@ -22,6 +22,11 @@ from src.fundamentals import FundamentalExtractor
 from src.fundamentals.dataclass import Fundamental
 from src.ingest.db import FundamentalsStorage
 from src.ingest.extract_technical import sync_technical
+from src.ingest.options import (
+    OptionsStorage,
+    analyze_bear_call_spread,
+    fetch_chains,
+)
 from src.ingest.technical_storage import TechnicalStorage
 
 logger = logging.getLogger(__name__)
@@ -238,6 +243,55 @@ def _cmd_quote(args: argparse.Namespace) -> None:
     print(_format_result({"quotes": results}))
 
 
+def _cmd_options(args: argparse.Namespace) -> None:
+    """Fetch and store option chains for the given tickers."""
+    tickers = [t.strip().upper() for t in args.tickers.split(",") if t.strip()]
+    storage = OptionsStorage(args.sqlite_path)
+    for ticker in tickers:
+        try:
+            result = fetch_chains(
+                ticker,
+                max_expirations=args.max_expirations,
+                storage=storage,
+            )
+            print(_format_result(result))
+        except Exception as e:
+            logger.error("options fetch failed for %s: %s", ticker, e)
+            print(f"{ticker}: ERROR {e}")
+
+
+def _cmd_options_spread(args: argparse.Namespace) -> None:
+    """Analyze a defined-risk vertical spread from stored chain data."""
+    if args.type != "bear_call":
+        raise SystemExit(f"unsupported spread type: {args.type} (only bear_call for now)")
+    storage = OptionsStorage(args.sqlite_path)
+    try:
+        analysis = analyze_bear_call_spread(
+            args.ticker,
+            args.expiration,
+            args.short_strike,
+            args.long_strike,
+            storage=storage,
+        )
+    except Exception as e:
+        raise SystemExit(f"spread analysis failed: {e}")
+
+    s, l = analysis.short_leg, analysis.long_leg
+    print(f"\n=== {analysis.ticker} {analysis.structure} ({analysis.expiration}, "
+          f"{analysis.days_to_expiry:.0f}d to expiry) ===")
+    print(f"Spot: ${analysis.spot}")
+    print(f"  SELL {s.option_type} {s.strike:.2f} @ ${s.price:.2f}  (OI={s.oi})")
+    print(f"  BUY  {l.option_type} {l.strike:.2f} @ ${l.price:.2f}  (OI={l.oi})")
+    print(f"Net credit:        ${analysis.credit_debit:.2f}/sh  (${analysis.credit_debit*100:.0f} per spread)")
+    print(f"Max profit:        ${analysis.max_profit:.2f}/sh  (${analysis.max_profit*100:.0f})")
+    print(f"Max loss:          ${analysis.max_loss:.2f}/sh  (${analysis.max_loss*100:.0f})")
+    print(f"Breakeven:         ${analysis.breakeven:.2f}")
+    print(f"Risk/reward:       1 : {analysis.max_loss/analysis.max_profit:.2f}" if analysis.max_profit else "n/a")
+    print(f"Prob of profit:    {analysis.pop_note}")
+    print(f"Liquidity:         {analysis.liquidity_note}")
+    print("\nADVISORY ONLY — no order placed. Human approves/executes manually.")
+
+
 def _cmd_metadata(args: argparse.Namespace) -> None:
     """Show database metadata."""
     db = FundamentalsStorage(args.sqlite_path)
@@ -331,6 +385,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated ticker symbols (e.g., AAPL,MSFT)",
     )
 
+    # options (chain fetch)
+    opt_parser = subparsers.add_parser(
+        "options", help="Fetch and store option chains from yfinance"
+    )
+    opt_parser.add_argument("--sqlite-path", default=None, help=sqlite_help)
+    opt_parser.add_argument(
+        "--tickers",
+        required=True,
+        help="Comma-separated ticker symbols (e.g., CHWY,CPNG)",
+    )
+    opt_parser.add_argument(
+        "--max-expirations",
+        type=int,
+        default=4,
+        help="Nearest expirations to fetch (default: 4)",
+    )
+
+    # options-spread (vertical spread analysis)
+    spread_parser = subparsers.add_parser(
+        "options-spread", help="Analyze a defined-risk vertical spread"
+    )
+    spread_parser.add_argument("--sqlite-path", default=None, help=sqlite_help)
+    spread_parser.add_argument("--ticker", required=True, help="Underlying ticker")
+    spread_parser.add_argument(
+        "--type",
+        default="bear_call",
+        help="Spread type (default: bear_call)",
+    )
+    spread_parser.add_argument(
+        "--expiration", required=True, help="Expiration date (YYYY-MM-DD)"
+    )
+    spread_parser.add_argument(
+        "--short-strike", type=float, required=True, help="Short (sold) leg strike"
+    )
+    spread_parser.add_argument(
+        "--long-strike", type=float, required=True, help="Long (bought) leg strike"
+    )
+
     return parser
 
 
@@ -349,6 +441,8 @@ def main() -> None:
         "query": _cmd_query,
         "metadata": _cmd_metadata,
         "quote": _cmd_quote,
+        "options": _cmd_options,
+        "options-spread": _cmd_options_spread,
     }
 
     if args.command not in commands:

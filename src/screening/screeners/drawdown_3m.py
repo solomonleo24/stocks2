@@ -40,6 +40,9 @@ class Drawdown3MOptions:
     min_history: int = 60
 
 
+OptionsClass = Drawdown3MOptions
+
+
 def screen(candidates: list[Candidate], **options: object) -> list[ScreenResult]:
     """Screen candidates for drawdown from their 3-month high.
 

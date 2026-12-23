@@ -193,3 +193,44 @@ def test_valuation_summary_eps_vs_fcf_upside(sample_fundamental):
     # They use different methods so values should differ
     assert eps_fair != fcf_fair
 
+
+
+class TestFCFSanityGuards:
+    """Guards added after the GTM 4.5e10% FCF-yield incident."""
+
+    def _fund(self, fcf, shares=100.0):
+        raw = FinancialRaw(
+            revenue=1000.0,
+            free_cash_flow=fcf,
+            weighted_average_shares_basic=shares,
+        )
+        return Fundamental(
+            ticker="TEST",
+            company_name="Test Co",
+            cik="12345",
+            fiscal_year_end="2024-12-31",
+            filing_date="2025-01-15",
+            period_end_date="2024-12-31",
+            financials=raw,
+            profitability=Profitability.from_raw(raw),
+            solvency=Solvency.from_raw(raw),
+            efficiency=Efficiency.from_raw(raw),
+            cash_flow_quality=CashFlowQuality.from_raw(raw),
+        )
+
+    def test_implausible_yield_dropped(self):
+        # Tiny share count → absurd yield → must be None, not 4.5e10%
+        m = ValuationMultiples.from_fundamental(self._fund(1e9, shares=0.001), stock_price=10.0)
+        assert m.fcf_yield is None
+
+    def test_negative_fcf_no_pfcf_but_yield_kept(self):
+        # -50 FCF / 100 shares = -$0.50/sh; / $100 price = -0.5% yield
+        m = ValuationMultiples.from_fundamental(self._fund(-50.0), stock_price=100.0)
+        assert m.pfcf is None
+        assert m.fcf_yield == pytest.approx(-0.005)
+
+    def test_zero_shares_raises(self):
+        with pytest.raises(ValueError):
+            ValuationMultiples.from_fundamental(
+                self._fund(100.0, shares=0.0), stock_price=10.0
+            )

@@ -253,7 +253,9 @@ def get_market_news(
         return FinnhubMarketNews()
 
     try:
-        raw_articles = client.general_news(max_results=max_results)
+        # finnhub-python's general_news signature is (category, min_id=0) —
+        # it takes no max_results; slice the response ourselves below.
+        raw_articles = client.general_news("general")
 
         articles: list[FinnhubNews] = []
         for item in raw_articles[:max_results]:

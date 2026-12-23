@@ -12,6 +12,7 @@ changes required.
 
 from __future__ import annotations
 
+import dataclasses
 import importlib
 import logging
 import pkgutil
@@ -88,6 +89,10 @@ def list_screeners() -> dict[str, ModuleType]:
 def run_screener(name: str, candidates: list[Candidate], **options: object) -> list[ScreenResult]:
     """Run a registered screener by name.
 
+    Options are filtered to the fields of the screener module's
+    ``OptionsClass`` dataclass (when declared), so CLI-level options that
+    only apply to some screeners (e.g. ``lookback``) don't blow up others.
+
     Args:
         name: Screener identifier.
         candidates: Candidates to screen.
@@ -97,4 +102,8 @@ def run_screener(name: str, candidates: list[Candidate], **options: object) -> l
         Ranked list of ScreenResults (passers first, by rank key descending).
     """
     module = get_screener(name)
+    options_class = getattr(module, "OptionsClass", None)
+    if options_class is not None and dataclasses.is_dataclass(options_class):
+        declared = {f.name for f in dataclasses.fields(options_class)}
+        options = {k: v for k, v in options.items() if k in declared}
     return module.screen(candidates, **options)

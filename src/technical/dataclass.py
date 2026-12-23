@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -48,6 +51,19 @@ class TechnicalRaw:
         rows = storage.query_range(ticker, start_date=start_date)
         if not rows:
             raise ValueError(f"No technical data found for ticker '{ticker}' in storage")
+
+        # Drop incomplete rows (null OHLC — e.g. partial bars written before
+        # the ingest guard existed) so derived math never sees None.
+        complete = [r for r in rows
+                    if r["open"] is not None and r["high"] is not None
+                    and r["low"] is not None and r["close"] is not None]
+        if len(complete) < len(rows):
+            logger.warning("from_storage: dropped %d incomplete rows for %s",
+                           len(rows) - len(complete), ticker)
+        rows = complete
+        if not rows:
+            raise ValueError(
+                f"No complete technical data found for ticker '{ticker}' in storage")
 
         dates = np.array([r["date"] for r in rows])
         open_ = np.array([r["open"] for r in rows])
@@ -376,6 +392,41 @@ class WindowStats:
 
 
 @dataclass
+class RealizedVol:
+    """Annualized realized volatility over fixed lookbacks.
+
+    All values are std(ddof=1) of simple daily returns over the last
+    ``n`` returns, annualized by sqrt(252), expressed as decimals
+    (0.15 = 15%). ``None`` when the series is too short.
+    """
+
+    rv_20: Optional[float] = None
+    rv_60: Optional[float] = None
+
+    @classmethod
+    def from_raw(cls, raw: TechnicalRaw) -> "RealizedVol":
+        """Calculate RV(20) and RV(60) from raw close prices.
+
+        Args:
+            raw: TechnicalRaw instance with close prices
+
+        Returns:
+            RealizedVol instance (fields None when data is too short)
+        """
+        from . import calculations as calc
+
+        def _rv(n: int) -> Optional[float]:
+            if raw.close is None or len(raw.close) < n + 1:
+                return None
+            try:
+                return calc.calc_realized_vol(raw, n)
+            except ValueError:
+                return None
+
+        return cls(rv_20=_rv(20), rv_60=_rv(60))
+
+
+@dataclass
 class Technical:
     """Complete technical analysis result from OHLCV data."""
 
@@ -388,17 +439,29 @@ class Technical:
     pivot_points: PivotPoints
     window_stats: WindowStats
     period: Optional[str] = None
+    realized_vol: Optional[RealizedVol] = None
+    ibs: Optional[float] = None
+    options: Optional["OptionsSnapshot"] = None  # type: ignore[name-defined]
 
     @classmethod
-    def from_raw(cls, raw: TechnicalRaw) -> "Technical":
+    def from_raw(
+        cls,
+        raw: TechnicalRaw,
+        options: Optional["OptionsSnapshot"] = None,  # type: ignore[name-defined]
+    ) -> "Technical":
         """Create complete Technical analysis from raw data.
 
         Args:
             raw: TechnicalRaw instance with OHLCV data
+            options: Optional options-chain snapshot to attach (IV stats
+                and chains for strike selection). Stays None when no
+                chain data is available.
 
         Returns:
             Technical instance with all calculated metrics
         """
+        from . import calculations as calc
+
         return cls(
             ticker=raw.ticker or "",
             period=raw.period,
@@ -409,6 +472,9 @@ class Technical:
             bollinger_bands=BollingerBands.from_raw(raw),
             pivot_points=PivotPoints.from_raw(raw),
             window_stats=WindowStats.from_raw(raw),
+            realized_vol=RealizedVol.from_raw(raw),
+            ibs=calc.calc_ibs(raw),
+            options=options,
         )
 
     def to_dict(self) -> dict:
@@ -416,7 +482,8 @@ class Technical:
 
         Returns:
             Dict with sections: identifiers, raw, moving_averages, adx,
-            atr, bollinger_bands, pivot_points, and window_stats.
+            atr, bollinger_bands, pivot_points, window_stats, realized_vol,
+            ibs, and options (when attached).
         """
         def _opt(v):
             return v
@@ -491,6 +558,22 @@ class Technical:
                     "s4": _opt(self.pivot_points.camarilla_s4),
                 },
             },
+            "realized_vol": {
+                "rv_20": _opt(self.realized_vol.rv_20) if self.realized_vol else None,
+                "rv_60": _opt(self.realized_vol.rv_60) if self.realized_vol else None,
+            },
+            "ibs": _opt(self.ibs),
+            "options": (
+                {
+                    "as_of": self.options.as_of,
+                    "spot": _opt(self.options.spot),
+                    "atm_iv": _opt(self.options.atm_iv),
+                    "iv30": _opt(self.options.iv30),
+                    "expirations": list(self.options.expirations),
+                }
+                if self.options is not None
+                else None
+            ),
             "window_stats": {
                 "price_20": {
                     "max": _opt(self.window_stats.price_max_20),

@@ -14,8 +14,13 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import csv
+import dataclasses
+import json
 import logging
 import sys
+from datetime import datetime, timezone
+from pathlib import Path
 
 import httpx
 
@@ -25,7 +30,7 @@ from .base import list_screeners, run_screener
 from .fetch import bulk_fetch_prices
 from .models import UniverseEntry
 from .storage import ScreenedUniverseStorage
-from .universe import VALID_MARKETCAPS, fetch_universe
+from .universe import VALID_MARKETCAPS, fetch_universe, filter_common_equity
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +55,22 @@ def _build_parser() -> argparse.ArgumentParser:
         "--marketcap",
         default=None,
         choices=None,
-        help=f"Market-cap bucket (e.g. one of {', '.join(VALID_MARKETCAPS)})",
+        help=(
+            "Market-cap bucket(s), comma-separated for several "
+            f"(e.g. small,mid — one of {', '.join(VALID_MARKETCAPS)})"
+        ),
+    )
+    parser.add_argument(
+        "--option",
+        action="append",
+        default=[],
+        metavar="KEY=VALUE",
+        help=(
+            "Override a screener option (repeatable), e.g. "
+            "--option buy_rsi=20 --option min_price=1. Keys must be fields "
+            "of the screener's Options class; unknown keys are an error. "
+            "See each screeners' options dataclass in src/screening/screeners/."
+        ),
     )
     parser.add_argument(
         "--min-volume",
@@ -98,11 +118,80 @@ def _build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--no-universe-cache",
+        action="store_true",
+        help=(
+            "Bypass the same-day universe cache and force a live Nasdaq "
+            "screener API pull. Default: serve/store today's universe cache "
+            "(data/universe_cache.json)."
+        ),
+    )
+    parser.add_argument(
+        "--save",
+        default=None,
+        help=(
+            "Write the top candidates to a file instead of the database "
+            "(.csv or .json by extension, e.g. data/screens/drawdown_3m.csv)"
+        ),
+    )
+    parser.add_argument(
         "--list-screeners",
         action="store_true",
         help="List registered screeners and exit",
     )
     return parser
+
+
+def _coerce_option(raw: str) -> object:
+    """Coerce a --option value to int, float, bool, or string.
+
+    Args:
+        raw: Raw right-hand side of KEY=VALUE.
+
+    Returns:
+        Typed value (``True``/``False`` for bool-ish spellings).
+    """
+    lowered = raw.strip().lower()
+    if lowered in ("true", "false"):
+        return lowered == "true"
+    for caster in (int, float):
+        try:
+            return caster(raw)
+        except ValueError:
+            continue
+    return raw
+
+
+def save_results(rows: list[dict], path: str, screener: str) -> int:
+    """Write screening rows to a CSV or JSON file.
+
+    Args:
+        rows: Ranked passing rows (``ticker``, ``score``, ``reason`` keys).
+        path: Output path; ``.json`` writes JSON, anything else CSV.
+        screener: Screener name recorded on every row.
+
+    Returns:
+        Number of rows written.
+
+    Raises:
+        ValueError: If the file extension is not .csv or .json.
+    """
+    suffix = Path(path).suffix.lower()
+    run_date = datetime.now(timezone.utc).date().isoformat()
+    records = [
+        {"date": run_date, "screener": screener, **row} for row in rows
+    ]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".json":
+        Path(path).write_text(json.dumps(records, indent=2) + "\n")
+    elif suffix == ".csv":
+        with open(path, "w", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=["date", "screener", "ticker", "score", "reason"])
+            writer.writeheader()
+            writer.writerows(records)
+    else:
+        raise ValueError(f"--save must end in .csv or .json (got {suffix or path!r})")
+    return len(records)
 
 
 def _print_report(rows: list[dict]) -> None:
@@ -143,6 +232,37 @@ def main(argv: list[str] | None = None) -> int:
         "min_volume": args.min_volume,
     }
 
+    # Per-screener option overrides (--option key=value, repeatable).
+    from .base import get_screener
+
+    options_class = getattr(get_screener(args.screener), "OptionsClass", None)
+    declared = (
+        {f.name for f in dataclasses.fields(options_class)}
+        if options_class is not None and dataclasses.is_dataclass(options_class)
+        else None
+    )
+    for item in args.option:
+        if "=" not in item:
+            print(f"error: --option expects KEY=VALUE (got {item!r})", file=sys.stderr)
+            return 2
+        key, _, raw = item.partition("=")
+        key = key.strip()
+        if declared is not None and key not in declared:
+            print(
+                f"error: {args.screener} has no option {key!r} "
+                f"(declared: {', '.join(sorted(declared))})",
+                file=sys.stderr,
+            )
+            return 2
+        options[key] = _coerce_option(raw)
+
+    # Multi-bucket universe: --marketcap small,mid pulls each bucket and
+    # merges (deduped). Single bucket behaves exactly as before.
+    buckets = (
+        [b.strip() for b in args.marketcap.split(",") if b.strip()]
+        if args.marketcap else []
+    )
+
     # Universe resolution: explicit tickers bypass the Nasdaq pull entirely.
     if args.tickers:
         entries = [
@@ -152,23 +272,28 @@ def main(argv: list[str] | None = None) -> int:
         ]
         logger.info("Using %d explicit tickers (universe pull bypassed)", len(entries))
     else:
-        if not args.sector and not args.marketcap:
+        if not args.sector and not buckets:
             print(
                 "error: provide --sector and/or --marketcap, or --tickers",
                 file=sys.stderr,
             )
             return 2
         use_browser: bool | None = {"auto": None, "httpx": False, "browser": True}[args.transport]
-        try:
-            entries = fetch_universe(
-                sector=args.sector,
-                marketcap=args.marketcap,
-                min_volume=args.min_volume,
-                use_browser=use_browser,
-            )
-        except (httpx.HTTPError, ValueError, RuntimeError) as exc:
-            print(f"error: universe fetch failed — {exc}", file=sys.stderr)
-            return 1
+        merged: dict[str, UniverseEntry] = {}
+        for bucket in buckets or [None]:
+            try:
+                for entry in fetch_universe(
+                    sector=args.sector,
+                    marketcap=bucket,
+                    min_volume=args.min_volume,
+                    use_browser=use_browser,
+                    use_cache=not args.no_universe_cache,
+                ):
+                    merged.setdefault(entry.ticker, entry)
+            except (httpx.HTTPError, ValueError, RuntimeError) as exc:
+                print(f"error: universe fetch failed — {exc}", file=sys.stderr)
+                return 1
+        entries = filter_common_equity(list(merged.values()))
 
     # Price fetch + screening.
     candidates = bulk_fetch_prices(entries, storage=None)
@@ -184,8 +309,20 @@ def main(argv: list[str] | None = None) -> int:
         ]
     )
 
-    # Write to the trade desk contract table.
-    if not args.no_write:
+    rows = [
+        {"ticker": r.ticker, "score": r.rank_key, "reason": r.reason}
+        for r in top
+    ]
+
+    # Output: file (--save) or the trade desk contract table.
+    if args.save:
+        try:
+            written = save_results(rows, args.save, args.screener)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(f"\nSaved {written} rows to {args.save}")
+    elif not args.no_write:
         storage = ScreenedUniverseStorage(settings.database.sqlite_path)
         written = storage.write_batch(top, source=f"screening:{args.screener}")
         print(f"\nWrote {written} rows to screened_universe")

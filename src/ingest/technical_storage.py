@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import sqlite3
 from pathlib import Path
 from typing import Optional
@@ -81,6 +82,16 @@ class TechnicalStorage:
             ).fetchone()
             return row[0] if row else None
 
+    def get_max_date(self) -> Optional[str]:
+        """Return the newest date present for any ticker in the cache.
+
+        Returns:
+            Date string (YYYY-MM-DD) or None if the table is empty.
+        """
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            row = conn.execute("SELECT MAX(date) FROM technical_data").fetchone()
+            return row[0] if row and row[0] else None
+
     def get_row_count(self, ticker: str) -> int:
         """Return total number of rows for a ticker.
 
@@ -113,10 +124,28 @@ class TechnicalStorage:
             rows: List of (date, open, high, low, close, volume) tuples.
             metadata_json: JSON string with company metadata (stored on each row).
 
+        Rows with null/NaN open, high, low, or close are skipped (a partial
+        bar would be stored as NULL and poison downstream math).
+
         Returns:
             Number of rows actually inserted.
         """
         if not rows:
+            return 0
+
+        valid: list[tuple] = []
+        skipped = 0
+        for date, open_, high, low, close, volume in rows:
+            if any(v is None or (isinstance(v, float) and math.isnan(v))
+                   for v in (open_, high, low, close)):
+                skipped += 1
+                continue
+            valid.append((ticker.upper(), date, open_, high, low, close,
+                          volume, metadata_json))
+        if skipped:
+            logger.warning("upsert_ohlcv: skipped %d rows with null/NaN OHLC "
+                           "for %s", skipped, ticker.upper())
+        if not valid:
             return 0
 
         self._sqlite_path.parent.mkdir(parents=True, exist_ok=True)
@@ -125,10 +154,7 @@ class TechnicalStorage:
             cursor = conn.executemany("""
                 INSERT OR IGNORE INTO technical_data (ticker, date, open, high, low, close, volume, metadata_json)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """, [
-                (ticker.upper(), date, open_, high, low, close, volume, metadata_json)
-                for date, open_, high, low, close, volume in rows
-            ])
+            """, valid)
             conn.commit()
             return cursor.rowcount
 
