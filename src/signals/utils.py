@@ -84,6 +84,39 @@ def wilder_rsi(seq: np.ndarray, period: int) -> float:
     return float(100.0 - 100.0 / (1.0 + rs))
 
 
+def ema_series(closes: np.ndarray, span: int) -> np.ndarray:
+    """Exponential moving average, SMA-seeded, over the full series.
+
+    The first ``span - 1`` values are NaN (warmup); ``ema[span - 1]`` is
+    the simple mean of the first ``span`` closes, then the recursion
+    ``ema[t] = alpha·close[t] + (1 − alpha)·ema[t−1]`` with
+    ``alpha = 2 / (span + 1)`` runs to the end. Shared by the Turtle
+    advisory planner and the EMA-gated backtest strategy so both lanes
+    compute identical EMA state.
+
+    Args:
+        closes: Close prices, oldest first.
+        span: EMA span in bars.
+
+    Returns:
+        EMA array aligned with ``closes`` (NaN during warmup).
+
+    Raises:
+        ValueError: If the series is shorter than ``span`` or span < 1.
+    """
+    if span < 1:
+        raise ValueError("span must be >= 1")
+    if len(closes) < span:
+        raise ValueError(f"need {span} closes for EMA({span}), have {len(closes)}")
+    seq = np.asarray(closes, dtype=float)
+    out = np.full(len(seq), np.nan)
+    alpha = 2.0 / (span + 1.0)
+    out[span - 1] = float(np.mean(seq[:span]))
+    for t in range(span, len(seq)):
+        out[t] = alpha * seq[t] + (1.0 - alpha) * out[t - 1]
+    return out
+
+
 def rolling_daily_sigma(seq: np.ndarray, window: int) -> float:
     """Standard deviation of daily returns over the last ``window`` bars.
 

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://pi.dev/schemas/mcp.schema.json",
+  "mcpServers": {
+    "turtle-rev": {
+      "command": ".venv/bin/python",
+      "args": ["-m", "src.mcp.turtle_server"],
+      "description": "Turtle mean-reversion daily state machine — per-ticker bars, oscillator regime, signal candidates, proposals, and position tracking (advisory only)."
+    }
+  }
+}

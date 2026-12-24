@@ -99,6 +99,10 @@ markdown report to `src/agents/verdict/reports/`.
 3. **Trade** — for INVEST tickers only, apply the signals strategies in
 `src/signals/` via the walk-forward backtest engine
 (`src/backtest/engine.py::run_backtest`) to plan entries/exits.
+   For the classic Turtle read on screen passers (20/10 Donchian
+   breakout, System-1 filter, ATR sizing, 2N stops — long-only, no
+   pyramiding, advisory), see the `turtle` skill:
+   `python -m src.strategy.turtle --tickers <passers>`.
 4. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
    `python -m src.finnhub_news.cli_news`, `python -m src.finnhub_news.cli_metrics`,
    `python -m src.ingest fundamentals` (10-Ks).
