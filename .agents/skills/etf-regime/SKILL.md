@@ -266,8 +266,6 @@ replaying real chains through the sleeve. Query with
   deeper-OTM long leg dearer, and a real spread pays two legs' bid-ask.
 - **state.json history** contains pre-change runs with `"csp"` structures —
   historical record, not migrated.
-- **step1–step4 wiring** for `EtfRegimeStrategy` (FROZEN_SPEC) is a
-  directed follow-up — point `scripts/step_common.py` at it when ready.
 
 ## Rules
 

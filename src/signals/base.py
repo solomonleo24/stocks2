@@ -151,9 +151,9 @@ class BaseStrategy(ABC):
         """Return a quantified snapshot of the fitted sensor state.
 
         Unlike :meth:`predict` (which emits only an :class:`Action`), the
-        snapshot carries the full fitted context the trade desk's quant
+        snapshot carries the full fitted context a downstream workflow
         node needs. Not abstract on :class:`BaseStrategy` so existing
-        strategies keep working; sensors registered with the trade desk
+        strategies keep working; strategies wired into a workflow
         registry must override this.
 
         Args:
@@ -225,12 +225,11 @@ class SetupSnapshot:
 
 @runtime_checkable
 class SensorProtocol(Protocol):
-    """Structural interface a sensor must satisfy for the trade desk.
+    """Structural interface a strategy must satisfy to act as a workflow sensor.
 
     :class:`~src.signals.base.BaseStrategy` subclasses qualify once they
-    implement a ``snapshot`` method. The registry in
-    :mod:`src.signals.sensors` hands these to the workflow, so new
-    indicators plug in without workflow changes.
+    implement a ``snapshot`` method, so new indicators can plug into a
+    workflow without changing the workflow itself.
     """
 
     @property

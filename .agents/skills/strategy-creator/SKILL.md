@@ -6,14 +6,12 @@ description: Create a new signal strategy compatible with the walk-forward backt
 # Strategy-Creator Skill — New Signal Strategies
 
 Use this when building a new trading signal strategy that plugs into the
-backtest engine (`src/backtest/`) and the 4-step validation flow
-(`scripts/step1..step4`).
+backtest engine (`src/backtest/engine.py`) and the validation harness
+(`src/validation/`).
 
 ## 1. Create the Strategy
 
-Subclass `src.signals.base.BaseStrategy`. Reference implementations:
-`src/signals/log_regression_bands.py` (v5, current best) and
-`src/signals/regression_bands.py` (v1, kept as A/B control).
+Subclass `src.signals.base.BaseStrategy`.
 
 Required interface:
 
@@ -102,18 +100,22 @@ Add `tests/test_signals/test_<name>.py`. Minimum coverage:
   no information from bar `t` onward.
 - Seed-free determinism: same input → same signals.
 
-## 4. Run the Backtests and Permutation Tests
+## 4. Run the Backtest and Permutation Tests
 
-The 4-step flow lives in `scripts/` (one step per file, human check-in
-between steps). **Before running, point the flow at your strategy** by
-editing `FROZEN_SPEC` / `FROZEN_ENGINE` in `scripts/step_common.py`:
+The harness lives in `src/backtest/` (engine) and `src/validation/`
+(permutation protocol) — drive it directly, one human check-in per stage.
+
+**Observed backtest** on any era of daily bars:
 
 ```python
-FROZEN_SPEC = StrategySpec(
-    cls=MyStrategy,
-    params=dict(window=100, threshold=2.0),
-)
-FROZEN_ENGINE = dict(tp_half_sigma=2.0, tp_full_sigma=None, target_vol=0.15)
+from src.backtest.data import load_raw, to_ohlcv_frame
+from src.backtest.engine import run_backtest
+
+raw = load_raw("AAPL")
+frame = to_ohlcv_frame(raw)
+result = run_backtest(MyStrategy(window=100, threshold=2.0), frame,
+                      ticker="AAPL", cash=10_000, target_vol=0.15)
+print(result)  # stats, trade log, buy & hold benchmark
 ```
 
 Engine kwargs reference: `position_fraction` (entry sizing, fraction of
@@ -124,52 +126,38 @@ average entry; checked at every open/close evaluation). Fills happen at
 the evaluated price: a signal at the open fills at the open, a signal at
 the close fills at the close.
 
-Then run the steps (each saves `results/step*_*.csv` and prints a
-check-in prompt):
-
-```bash
-# Step 1 — observed backtest on the train era (2007–2024):
-.venv/bin/python scripts/step1_train_backtest.py --tickers AAPL,MCD,NVDA
-
-# Step 2 — permutation test of a target year (real warmup into day 0 +
-# block-bootstrap year; warmup = strategy's required_lookback_years):
-.venv/bin/python scripts/step2_annual_permutation.py --tickers AAPL,MCD \
-    --test-year 2025 --probe-only          # fast observed-only probe first
-.venv/bin/python scripts/step2_annual_permutation.py --tickers AAPL,MCD \
-    --test-year 2025 --n-paths 300         # full run (background recommended)
-
-# Step 3 — out-of-sample validation 2025 → present + pre-registered verdict:
-.venv/bin/python scripts/step3_oos_validation.py --tickers AAPL,MCD
-
-# Step 4 — same permutation protocol applied to the 2025 → present window:
-.venv/bin/python scripts/step4_oos_permutation.py --tickers AAPL,MCD \
-    --n-paths 300
-```
-
-Long permutation runs (background pattern):
-
-```bash
-TQDM_DISABLE=1 nohup .venv/bin/python scripts/step2_annual_permutation.py \
-    --n-paths 300 > /tmp/step2_perm.log 2>&1 &
-```
-
-Ad-hoc single backtest (no flow):
+**Permutation test** — block-bootstrap null paths via `StrategySpec`
+(picklable; runs in a `ProcessPoolExecutor`):
 
 ```python
-from src.backtest.engine import run_backtest
-result = run_backtest(MyStrategy(), frame, ticker="AAPL",
-                      cash=10_000, target_vol=0.15)
-print(result)  # stats, trade log, buy & hold benchmark
+from src.validation.permutation import (
+    StrategySpec, run_observed, run_null_batch, aggregate_null,
+    permutation_pvalue, trade_metrics,
+)
+
+spec = StrategySpec(cls=MyStrategy, params=dict(window=100, threshold=2.0))
+observed = run_observed(spec, frame)                 # real-data run
+nulls = run_null_batch(spec, frame, n_paths=300)     # bootstrap paths
+null = aggregate_null(nulls)
+p = permutation_pvalue(trade_metrics(observed).profit_factor,
+                       null.profit_factors)
 ```
+
+Window helpers (`src/validation/annual.py`): `window_bounds`,
+`warmup_window` / `warmup_frame` (real warmup into day 0 — warmup length
+= the strategy's `required_lookback_years`), `resolve_lookback_years`.
+Pre-register the protocol (test year / OOS window, n-paths, p-threshold)
+**before** running; long runs are fine in the background.
 
 ## 5. Reading the Results
 
 - **Primary metric is profit factor** (exposure-invariant), not Sharpe —
-  the strategy's high cash exposure distorts Sharpe (findings §5.7).
-- Step 2/4 output: observed PF vs. null PF distribution + one-sided
-  p-value. A new strategy must beat the block-bootstrap null
-  (`p < 0.10`) before the OOS window is worth spending.
-- Step 3 verdict is pre-registered: PASS = validation PF ≥ 1.0 AND no
+  the strategy's high cash exposure distorts Sharpe.
+- Permutation output: observed PF vs. null PF distribution + one-sided
+  p-value (`permutation_pvalue`). A new strategy must beat the
+  block-bootstrap null (`p < 0.10`) before the OOS window is worth
+  spending.
+- The OOS verdict is pre-registered: PASS = validation PF ≥ 1.0 AND no
   trade worse than train-era worst AND DD within 1.2× train DD;
   zero validation trades = INCONCLUSIVE, never PASS.
 - Small trade counts (1–3) are statistically meaningless — pool across
@@ -188,4 +176,4 @@ print(result)  # stats, trade log, buy & hold benchmark
   indicators only.
 - **Tuning after seeing permutation results** — the whole harness exists
   to test a *locked* config. Re-tuning is a separate cycle with its own
-  permutation gate (see `.agents/plans/strategy_validation_plan.md`).
+  permutation gate.

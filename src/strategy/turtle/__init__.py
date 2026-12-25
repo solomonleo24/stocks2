@@ -1,11 +1,10 @@
 """Turtle strategy package — classic Turtle money management (advisory).
 
-Backtested entry/exit signals live in :mod:`src.signals.turtle`,
-:mod:`src.signals.turtle_trend`, and :mod:`src.signals.turtle_ema_gate`;
+The EMA gate sensor lives in :mod:`src.signals.turtle_ema_gate`;
 this package adds the classic sizing / stop layer and the ADX regime
 machine the equity engine cannot express (ATR-based unit sizing, 2N
 stops, Wilder ADX chop/trend regimes) as an advisory CLI — see
-``.agents/skills/turtle/SKILL.md``.
+``.agents/skills/osc-breakout/SKILL.md``.
 """
 
 from src.strategy.turtle.planner import (

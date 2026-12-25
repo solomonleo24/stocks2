@@ -107,15 +107,6 @@ class TestResolveLookback:
         spec = StrategySpec(cls=_UndeclaredLookback, params={})
         assert resolve_lookback_years(spec) == LOOKBACK_YEARS
 
-    def test_frozen_v5_config_declares_window(self):
-        from src.signals.log_regression_bands import LogRegressionBandsStrategy
-
-        spec = StrategySpec(
-            cls=LogRegressionBandsStrategy,
-            params=dict(window_years=5.0),
-        )
-        assert resolve_lookback_years(spec) == 5
-
 
 class TestWindowSlicing:
     def test_warmup_window(self):

@@ -15,11 +15,10 @@ Typical usage::
 
     from src.backtest.engine import run_backtest
     from src.backtest.data import load_raw, to_ohlcv_frame
-    from src.signals.regression_bands import RegressionBandsStrategy
 
     raw = load_raw("AAPL")
     df = to_ohlcv_frame(raw)
-    result = run_backtest(RegressionBandsStrategy(), df, ticker="AAPL")
+    result = run_backtest(MyStrategy(), df, ticker="AAPL")
     print(result.summary())
 """
 

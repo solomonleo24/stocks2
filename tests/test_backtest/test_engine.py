@@ -4,8 +4,7 @@ Covers the evaluation/refit contract (evaluate at open and close, refit
 only at close with the new point appended and the oldest dropped), the
 execution model (fraction-of-cash entries, add-ons while long, full
 exits, no shorting), fill-price semantics (fills at the evaluated
-open/close price), warmup behavior, and a light integration run with
-the real LogRegressionBandsStrategy.
+open/close price), and warmup behavior.
 """
 
 from __future__ import annotations
@@ -15,9 +14,7 @@ import pandas as pd
 import pytest
 
 from src.backtest.engine import run_backtest
-from src.backtest.report import BacktestResult
 from src.signals.base import Action, BaseStrategy
-from src.signals.log_regression_bands import LogRegressionBandsStrategy
 
 
 class SpyStrategy(BaseStrategy):
@@ -98,10 +95,9 @@ def test_fit_receives_data_through_current_close():
 def test_rolling_window_drops_oldest():
     """With a declared lookback, the fit window is capped and rolls.
 
-    LogRegressionBandsStrategy(window_years=1) declares a 1-year window
-    → capacity 252 + 52 margin bars. A 400-bar run keeps every fit at
-    or below the capacity, and later fits see the cap rather than the
-    full history.
+    A strategy declaring a 1-year window → capacity 252 + 52 margin
+    bars. A 400-bar run keeps every fit at or below the capacity, and
+    later fits see the cap rather than the full history.
     """
     class CappedSpy(SpyStrategy):
         @property
@@ -313,33 +309,20 @@ def test_uptrend_buy_positive_pnl():
 
 
 def test_warmup_emits_no_trades():
-    """Fewer bars than the strategy's MIN_OBSERVATIONS -> no trades."""
-    strategy = LogRegressionBandsStrategy()  # needs >= 30 observations
+    """Strategy raising the warmup ValueError on short history -> flat."""
+
+    class _WarmupSpy(SpyStrategy):
+        """Stays flat until it has seen at least 30 bars."""
+
+        def fit(self, technical) -> None:
+            if len(technical.raw.close) < 30:
+                raise ValueError("insufficient data")
+            super().fit(technical)
+
     frame = make_frame(20, close=100.0 + np.arange(20))
-    result = run_backtest(strategy, frame, ticker="TEST")
+    result = run_backtest(_WarmupSpy(Action.BUY), frame, ticker="TEST")
     assert len(result.trades) == 0
     assert result.stats["n_trades"] == 0
-
-
-# --- Integration ---
-
-
-def test_log_regression_bands_integration():
-    """Real strategy runs end-to-end and produces a valid result."""
-    rng = np.random.default_rng(7)
-    close = 100.0 * np.exp(np.cumsum(rng.normal(0.0005, 0.01, 500)))
-    frame = make_frame(500, close=close)
-    strategy = LogRegressionBandsStrategy(window_years=5.0)
-
-    result = run_backtest(strategy, frame, ticker="TEST")
-
-    assert isinstance(result, BacktestResult)
-    assert result.strategy_id == "log_regression_bands"
-    assert len(result.equity_curve) == 500
-    assert np.isfinite(result.benchmark_return_pct)
-    assert result.stats["n_trades"] == len(result.trades)
-    # Summary renders without error.
-    assert "Backtest: TEST" in result.summary()
 
 
 # --- Input validation ---

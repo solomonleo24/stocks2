@@ -232,9 +232,8 @@ def log_slope_series(closes: np.ndarray, lookback: int = 252) -> np.ndarray:
 def log_slope(closes: np.ndarray, lookback: int = 252) -> float:
     """OLS slope of log(closes) over the last ``lookback`` bars.
 
-    Daily log growth of the trend line — the same fit as
-    :class:`src.signals.turtle_trend.TurtleTrendGateStrategy`. Positive
-    slope = structurally rising name.
+    Daily log growth of the trend line. Positive slope = structurally
+    rising name.
 
     Args:
         closes: Close prices, oldest first.
