@@ -8,9 +8,6 @@ Public surface:
   into day 0 + bootstrap window), general window and calendar-year APIs.
 - :mod:`src.validation.forward` — frozen-config out-of-sample validation
   run and the pre-registered generalization verdict.
-- :mod:`src.validation.report` — CSV/console artifact assembly.
-
-See ``.agents/plans/strategy_validation_plan.md`` for the design.
 """
 
 from src.validation.annual import (
@@ -62,15 +59,6 @@ from src.validation.permutation import (
     synthesize_ohlcv,
     trade_metrics,
 )
-from src.validation.report import (
-    null_rows,
-    observed_rows,
-    print_verdict,
-    validation_rows,
-    verdict_rows,
-    write_results,
-)
-
 __all__ = [
     "LOOKBACK_YEARS",
     "DEFAULT_EVAL_START",
@@ -107,18 +95,12 @@ __all__ = [
     "block_bootstrap_paths",
     "generalization_verdict",
     "log_returns",
-    "null_rows",
-    "observed_rows",
     "permutation_pvalue",
     "prices_from_returns",
-    "print_verdict",
     "profit_factor",
     "run_null_batch",
     "run_observed",
     "synthesize_ohlcv",
     "trade_metrics",
     "validation_run",
-    "validation_rows",
-    "verdict_rows",
-    "write_results",
 ]
