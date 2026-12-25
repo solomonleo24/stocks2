@@ -100,6 +100,13 @@ def main(argv: list[str] | None = None) -> int:
         help="Consecutive closes outside bound for breakout (default: 2)",
     )
     parser.add_argument(
+        "--velocity-threshold",
+        type=float,
+        default=0.0,
+        help="Minimum velocity (|v|) multiple of sigma_v for entry (default: 0.0 = off; "
+             "e.g. 1.0 requires |v| > 1.0 * sigma_v)",
+    )
+    parser.add_argument(
         "--no-adx-gate",
         action="store_true",
         help="Disable ADX gate (entries fire on oscillator breakout alone)",
@@ -131,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         osc_span=args.osc_span,
         bound_mult=args.bound_mult,
         breakout_n=args.breakout_n,
+        velocity_threshold=args.velocity_threshold,
         use_adx_gate=not args.no_adx_gate,
         adx_threshold=args.adx_threshold,
     )
@@ -160,6 +168,7 @@ def main(argv: list[str] | None = None) -> int:
                 "osc_span": config.osc_span,
                 "bound_mult": config.bound_mult,
                 "breakout_n": config.breakout_n,
+                "velocity_threshold": config.velocity_threshold,
                 "use_adx_gate": config.use_adx_gate,
                 "adx_threshold": config.adx_threshold,
             },

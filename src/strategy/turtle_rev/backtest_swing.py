@@ -83,6 +83,7 @@ class SwingConfig:
         osc_span: Oscillator EMA span (default: 30).
         bound_mult: Bound multiplier for expected amplitude (default: 3.0).
         breakout_n: Consecutive closes outside bound for breakout (default: 2).
+        velocity_threshold: Minimum velocity (|v|) multiple of sigma_v for entry (default: 0.0 = off).
         use_adx_gate: Whether to gate on ADX (default: True).
         adx_threshold: ADX threshold for trend confirmation (default: 35.0).
     """
@@ -98,6 +99,7 @@ class SwingConfig:
     osc_span: int = 30
     bound_mult: float = 3.0
     breakout_n: int = 2
+    velocity_threshold: float = 0.0  # 0.0 = off, otherwise |v| > threshold * sigma_v
     use_adx_gate: bool = True
     adx_threshold: float = 35.0
 
@@ -358,7 +360,16 @@ def run_swing_backtest(
             if config.use_adx_gate and adx_value is not None:
                 adx_ok = adx_value >= config.adx_threshold
 
-            if breakout and adx_ok and not math.isnan(current_atr):
+            # Velocity threshold gate (if enabled)
+            velocity_ok = True
+            if config.velocity_threshold > 0.0:
+                v = feats["v"].iloc[i]
+                sig_v = feats["sig_v"].iloc[i]
+                if not (math.isnan(v) or math.isnan(sig_v)):
+                    velocity_ok = abs(v) > config.velocity_threshold * sig_v
+                # If NaN, allow entry (fail open)
+
+            if breakout and adx_ok and velocity_ok and not math.isnan(current_atr):
                 # ATR-based position sizing
                 n = current_atr
                 risk_dollars = equity * config.risk_pct
