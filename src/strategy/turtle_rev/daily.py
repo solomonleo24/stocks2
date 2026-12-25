@@ -18,9 +18,8 @@ Operations (see ``.agents/plans/turtle_rev_mcp_plan.md``):
 
 - :func:`merge_bars` — D3 bounded-queue merge (enqueue RH latest,
   dequeue oldest; corrections replace overlapping timestamps).
-- :func:`resolve_target_expiry` — D6 expiry rule (2 DTE range sleeve:
-  first listed expiry strictly after the next trading day; breakout
-  sleeves: nearest listed >= target DTE).
+- :func:`resolve_target_expiry` — D6 expiry rule (nearest listed
+  expiry with DTE >= target).
 - :func:`evaluate_ticker` — feature build, regime read, signal scan on
   the last bar, open-position management vs new bars, changes diff vs
   the previous run. Deterministic; no I/O.
@@ -71,13 +70,6 @@ R_FREE = 0.04
 #: after this point have tau <= 0 → expiry exit trigger. Synthetic
 #: approximation only; live marks gate every human decision (D10).
 _EXPIRY_HOUR_UTC = 24  # Timestamp(expiry_date) + 24h == end of expiry day
-
-SLEEVE_BUDGETS = {
-    "burst": "burst_budget",
-    "breakout": "breakout_budget",
-    "underlying_breakout": "underlying_breakout_budget",
-    "put_breakout": "put_breakout_budget",
-}
 
 
 # ---------------------------------------------------------------------------
@@ -188,27 +180,8 @@ def merge_bars(
 
 
 # ---------------------------------------------------------------------------
-# Expiry resolution (D6 / D12)
+# Expiry resolution (D6)
 # ---------------------------------------------------------------------------
-
-
-def next_trading_day_default(as_of: date) -> date:
-    """Next trading day assuming no holidays: ``as_of`` + 1, skipping weekends.
-
-    Holiday discovery is agent-side (D12): the caller passes the RH-
-    discovered ``next_trading_day`` hint when it matters; this fallback
-    only applies when no hint is given.
-
-    Args:
-        as_of: Signal date (ET date of the signal bar).
-
-    Returns:
-        The following weekday.
-    """
-    d = as_of + timedelta(days=1)
-    while d.weekday() >= 5:  # Sat=5, Sun=6
-        d += timedelta(days=1)
-    return d
 
 
 def resolve_target_expiry(
@@ -217,44 +190,28 @@ def resolve_target_expiry(
     dte_target: int,
     listed_expirations: list[str] | None,
     as_of_date: date,
-    next_trading_day: str | None = None,
 ) -> tuple[str | None, str | None]:
     """Resolve a candidate's target expiry per D6.
 
-    Range sleeve (burst, 2 DTE): the first listed expiration *strictly
-    after* the next trading day — avoids holiday-compressed contracts
-    (Dec 23 run: next td Dec 24 → Dec 31, not the half-day Dec 24).
-    Breakout sleeves (30 DTE): the nearest listed expiration with
-    DTE >= target (default, unchanged from the dry run).
+    Option sleeves: the nearest listed expiration with DTE >= target.
 
     Args:
-        sleeve: Signal sleeve (``burst`` uses the range rule).
+        sleeve: Signal sleeve (stock sleeves carry no expiry).
         dte_target: Target days-to-expiry for the sleeve.
         listed_expirations: Listed expiration dates (``YYYY-MM-DD``);
             None/empty → unresolved (agent resolves at propose time).
         as_of_date: Signal date (ET date of the signal bar).
-        next_trading_day: Optional RH-discovered next trading day (D12);
-            None → :func:`next_trading_day_default`.
 
     Returns:
-        ``(target_expiry_iso_or_None, rule)`` — rule is ``"range_2dte"``,
+        ``(target_expiry_iso_or_None, rule)`` — rule is
         ``"nearest_ge_target"``, or None for non-option sleeves.
     """
     if sleeve == "underlying_breakout":
         return None, None
     if not listed_expirations:
-        return None, ("range_2dte" if sleeve == "burst" else "nearest_ge_target")
+        return None, "nearest_ge_target"
 
     exps = sorted({date.fromisoformat(str(e)[:10]) for e in listed_expirations})
-    if sleeve == "burst":
-        ntd = (
-            date.fromisoformat(next_trading_day)
-            if next_trading_day
-            else next_trading_day_default(as_of_date)
-        )
-        after = [e for e in exps if e > ntd]
-        return (after[0].isoformat() if after else None), "range_2dte"
-
     ge = [e for e in exps if (e - as_of_date).days >= dte_target]
     return (ge[0].isoformat() if ge else None), "nearest_ge_target"
 
@@ -289,6 +246,26 @@ def _rolling_sigma(close: pd.Series) -> np.ndarray:
     return rv.to_numpy(float)
 
 
+def _daily_adx(daily: pd.DataFrame) -> pd.Series:
+    """Wilder ADX(14) on stored daily bars (raw daily series).
+
+    Args:
+        daily: Daily OHLC bars (may be empty / too short).
+
+    Returns:
+        Raw daily ADX series, or an empty series when the daily bars are
+        insufficient (all breakout gates then fail closed).
+    """
+    if daily.empty or len(daily) < 15:
+        return pd.Series(dtype=float)
+    return compute_adx(
+        daily["high"].astype(float),
+        daily["low"].astype(float),
+        daily["close"].astype(float),
+        period=14,
+    )
+
+
 def _daily_adx_mapped(daily: pd.DataFrame, close_index: pd.DatetimeIndex) -> pd.Series:
     """Wilder ADX(14) on stored daily bars, mapped onto the 5m index.
 
@@ -298,17 +275,36 @@ def _daily_adx_mapped(daily: pd.DataFrame, close_index: pd.DatetimeIndex) -> pd.
 
     Returns:
         ADX series aligned with ``close_index`` (all NaN if daily bars
-        are insufficient — the burst gate then fails closed).
+        are insufficient — the breakout gate then fails closed).
     """
-    if daily.empty or len(daily) < 15:
+    adx = _daily_adx(daily)
+    if adx.empty:
         return pd.Series(np.nan, index=close_index)
-    adx = compute_adx(
-        daily["high"].astype(float),
-        daily["low"].astype(float),
-        daily["close"].astype(float),
-        period=14,
-    )
     return map_adx_to_index(adx, close_index)
+
+
+def _adx_gate_ok(
+    adx_last: float | None, adx_prev: float | None, min_adx: float
+) -> bool:
+    """Breakout trend gate: ADX >= ``min_adx`` AND rising vs prior session.
+
+    Applies to all three breakout sleeves. Fails closed on None/NaN
+    (insufficient daily history or a flat tape).
+
+    Args:
+        adx_last: Latest daily ADX value (None when unavailable).
+        adx_prev: Prior-session daily ADX value (None when unavailable).
+        min_adx: Gate threshold (``TurtleConfig.breakout_adx_min``).
+
+    Returns:
+        True only when ADX is available, at/above the threshold, and
+        strictly greater than the prior session's value.
+    """
+    if adx_last is None or adx_prev is None:
+        return False
+    if adx_last != adx_last or adx_prev != adx_prev:  # NaN check
+        return False
+    return adx_last >= min_adx and adx_last > adx_prev
 
 
 def _market_snapshot(five_minute: pd.DataFrame) -> dict:
@@ -341,7 +337,7 @@ def _market_snapshot(five_minute: pd.DataFrame) -> dict:
 
 
 def _candidate_id(ticker: str, ts: pd.Timestamp, sleeve: str, typ: str) -> str:
-    """Deterministic candidate id: ``TSM-20261223T2055Z-burst-call``."""
+    """Deterministic candidate id: ``TSM-20261223T2055Z-breakout-call``."""
     return f"{ticker}-{ts.strftime('%Y%m%dT%H%M')}Z-{sleeve}-{typ}"
 
 
@@ -391,8 +387,6 @@ class RunOutput:
         regime: ADX regime read (+ flip vs previous run).
         slots: Slot occupancy (unchanged by the engine — ``propose`` /
             ``record_decision`` reserve and release slots).
-        cooldowns: Cooldown state *after* this run (burst emission sets
-            ``burst_last_entry_ts``).
         signal_candidates: Candidates emitted this run (synthetic specs).
         exit_candidates: Exit triggers fired on open positions this run.
         changes: Diff vs the previous run snapshot.
@@ -404,7 +398,6 @@ class RunOutput:
     oscillator: dict
     regime: dict
     slots: dict
-    cooldowns: dict
     signal_candidates: list[SignalCandidate] = field(default_factory=list)
     exit_candidates: list[dict] = field(default_factory=list)
     changes: dict = field(default_factory=dict)
@@ -425,10 +418,8 @@ def evaluate_ticker(
     config: TurtleConfig,
     positions: list[Position],
     slots: dict[str, bool],
-    cooldowns: dict,
     prev_run: dict | None = None,
     listed_expirations: list[str] | None = None,
-    next_trading_day: str | None = None,
     knobs_changed: bool = False,
     now: str | None = None,
 ) -> RunOutput:
@@ -446,15 +437,12 @@ def evaluate_ticker(
         config: Tuned knobs (D8).
         positions: All positions for the ticker; only ``proposed`` /
             ``open`` ones are managed against new bars.
-        slots: Current slot occupancy (burst/breakout/underlying_breakout/
+        slots: Current slot occupancy (breakout/underlying_breakout/
             put_breakout/hedge).
-        cooldowns: Current cooldown state (``burst_last_entry_ts``).
         prev_run: Previous ``runs[]`` entry (None on first run) — basis
             for the ``changes`` diff.
         listed_expirations: Listed expiration dates for D6 resolution
             (None → candidates carry target DTE only; agent resolves).
-        next_trading_day: RH-discovered next trading day (D12 hint for
-            the 2 DTE rule; None → today+1 skipping weekends).
         knobs_changed: Whether the caller applied new knobs this run
             (surfaced in ``changes``).
         now: ISO timestamp for this run (None → current UTC time).
@@ -485,6 +473,8 @@ def evaluate_ticker(
         close, ema_span=config.osc_span, bound_mult=config.bound_mult
     )
     adx_5m = _daily_adx_mapped(daily, index)
+    adx_daily = _daily_adx(daily)
+    adx_prev_last = float(adx_daily.iloc[-2]) if len(adx_daily) >= 2 else None
     sigma_px = _rolling_sigma(close)
     market = _market_snapshot(five_minute)
     spot = market["spot"]
@@ -506,7 +496,6 @@ def evaluate_ticker(
 
     sigma_last = float(sigma_px[-1]) if not np.isnan(sigma_px[-1]) else None
     sig_ok = sigma_last is not None and sigma_last > 0
-    adx_ok = adx_last is not None and adx_last < config.adx_range_max
 
     yo_over_bound = (
         round(float(f["yo"]) / float(f["bound"]), 2)
@@ -527,14 +516,24 @@ def evaluate_ticker(
         "v": round(float(f["v"]), 6),
         "sig_v": round(float(f["sig_v"]), 6),
         "v_sigma": v_sigma,
-        "burst": bool(f["burst"]),
-        "bursts_last_78": int(feats["burst"].iloc[-78:].sum()),
-        "bursts_last_12": int(feats["burst"].iloc[-12:].sum()),
         "consec_outside": int(f["consec_outside"]),
         "outside": bool(f["outside"]),
     }
+    adx_prev_clean = (
+        adx_prev_last
+        if adx_prev_last is not None and adx_prev_last == adx_prev_last
+        else None
+    )
+    adx_rising = (
+        adx_last is not None
+        and adx_last == adx_last
+        and adx_prev_clean is not None
+        and adx_last > adx_prev_clean
+    )
     regime = {
         "adx": round(adx_last, 2) if adx_last is not None else None,
+        "adx_prev": round(adx_prev_clean, 2) if adx_prev_clean is not None else None,
+        "adx_rising": adx_rising,
         "adx_date": str(daily.index[-1].date()) if not daily.empty else None,
         "class": regime_class,
         "prev_class": prev_class,
@@ -552,19 +551,9 @@ def evaluate_ticker(
             }
         )
 
-    # --- Cooldown gate (bars since last burst entry) -------------------------
-    cooldowns = dict(cooldowns)
-    burst_last_ts = cooldowns.get("burst_last_entry_ts")
-    bars_since_burst: int | None = None
-    if burst_last_ts:
-        entry_pos = int(index.searchsorted(pd.Timestamp(burst_last_ts)))
-        bars_since_burst = (len(index) - 1) - entry_pos
-    cooldown_expired = bars_since_burst is None or bars_since_burst >= config.burst_cooldown
-
     # --- Signal scan on the last bar -----------------------------------------
     candidates: list[SignalCandidate] = []
     consec = int(f["consec_outside"])
-    outside = bool(f["outside"])
 
     def _resolve(sleeve: str, dte: int) -> tuple[str | None, str | None]:
         return resolve_target_expiry(
@@ -572,83 +561,18 @@ def evaluate_ticker(
             dte_target=dte,
             listed_expirations=listed_expirations,
             as_of_date=as_of_date,
-            next_trading_day=next_trading_day,
         )
-
-    # Burst: velocity burst within band, ADX gate, slot + cooldown.
-    if (
-        bool(f["burst"])
-        and not outside
-        and not slots.get("burst", False)
-        and cooldown_expired
-        and adx_ok
-        and sig_ok
-    ):
-        direction = 1 if float(f["v"]) > 0 else -1
-        typ = "call" if direction > 0 else "put"
-        strike, premium, contracts = _synthetic_option(
-            spot=spot,
-            sigma=float(sigma_last),
-            typ=typ,
-            target_delta=config.range_delta,
-            dte=config.range_dte,
-            budget=config.burst_budget,
-        )
-        if contracts >= 1 and premium > 0:
-            expiry, rule = _resolve("burst", config.range_dte)
-            candidates.append(
-                SignalCandidate(
-                    id=_candidate_id(ticker, last_ts, "burst", typ),
-                    ticker=ticker,
-                    sleeve="burst",
-                    instrument="option",
-                    type=typ,
-                    direction=direction,
-                    target_delta=config.range_delta,
-                    target_dte=config.range_dte,
-                    target_expiry=expiry,
-                    expiry_rule=rule,
-                    budget=config.burst_budget,
-                    synthetic=SyntheticSpec(
-                        spot=spot,
-                        strike=strike,
-                        premium_est=premium,
-                        contracts_est=contracts,
-                        sigma=float(sigma_last),
-                        as_of_bar=market["as_of_bar"],
-                    ),
-                    signal_bar=market["as_of_bar"],
-                    spot=spot,
-                    adx=regime["adx"],
-                    details={
-                        "v_sigma": v_sigma,
-                        "yo_over_bound": yo_over_bound,
-                        "bursts_last_78": oscillator["bursts_last_78"],
-                        "bursts_last_12": oscillator["bursts_last_12"],
-                    },
-                )
-            )
-            # Burst emission sets the cooldown (mirrors backtest entry).
-            cooldowns["burst_last_entry_ts"] = market["as_of_bar"]
-            events.append(
-                {
-                    "ts": now,
-                    "bar_ts": market["as_of_bar"],
-                    "type": "cooldown_set",
-                    "detail": {
-                        "burst_last_entry_ts": market["as_of_bar"],
-                        "cooldown_bars": config.burst_cooldown,
-                    },
-                }
-            )
 
     # Breakout: >= 2 consecutive closes outside the bound, ADX >=
-    # breakout_adx_min (trend confirmation — counterpart of the burst
-    # sleeve's ADX < adx_range_max range gate; fails closed on NaN).
-    adx_bo_ok = adx_last is not None and adx_last >= config.breakout_adx_min
+    # breakout_adx_min AND rising vs the prior session (trend
+    # confirmation; fails closed on NaN). The same gate applies to the
+    # underlying and put breakout sleeves below.
+    adx_gate_ok = _adx_gate_ok(
+        adx_last, adx_prev_last, config.breakout_adx_min
+    )
     if (
         consec >= 2
-        and adx_bo_ok
+        and adx_gate_ok
         and not slots.get("breakout", False)
         and sig_ok
     ):
@@ -701,6 +625,7 @@ def evaluate_ticker(
     if (
         consec >= 2
         and float(f["yo"]) > 0
+        and adx_gate_ok
         and not slots.get("underlying_breakout", False)
         and not pd.isna(upper_20d)
         and spot > float(upper_20d)
@@ -744,6 +669,7 @@ def evaluate_ticker(
     if (
         consec >= 2
         and float(f["yo"]) < 0
+        and adx_gate_ok
         and not slots.get("put_breakout", False)
         and not pd.isna(lower_10d)
         and spot < float(lower_10d)
@@ -836,9 +762,6 @@ def evaluate_ticker(
             if prev_run is not None
             else []
         ),
-        "cooldown_expired": bool(
-            (prev_run or {}).get("cooldown_active") and cooldown_expired
-        ),
     }
 
     for c in candidates:
@@ -871,9 +794,6 @@ def evaluate_ticker(
         ],
         "changes": changes,
         "slots": dict(slots),
-        "cooldowns": cooldowns,
-        "cooldown_active": not cooldown_expired,
-        "bars_since_burst_entry": bars_since_burst,
         "position_statuses": cur_statuses,
     }
 
@@ -882,7 +802,6 @@ def evaluate_ticker(
         oscillator=oscillator,
         regime=regime,
         slots=dict(slots),
-        cooldowns=cooldowns,
         signal_candidates=candidates,
         exit_candidates=exit_candidates,
         changes=changes,

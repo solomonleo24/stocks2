@@ -4,10 +4,9 @@ Covers the plan's test matrix (``.agents/plans/turtle_rev_mcp_plan.md``):
 
 - ingest (D3): bounded-queue merge — trim at window bounds, correction
   replace on overlapping ts, gap append, interpolated flags.
-- expiry rule (D6): weekday edges (Dec 23 → Dec 31; Friday run),
-  ``next_trading_day`` hint handling (D12).
-- run: candidates on burst/breakout conditions, ADX gate (trend/NaN),
-  cooldown, slot exclusivity, changes diff.
+- expiry rule (D6): nearest listed expiry with DTE >= target.
+- run: candidates on breakout conditions, ADX gate (trend/NaN),
+  slot exclusivity, changes diff.
 - propose (D5): validation warnings (zero book, divergence, thin OI),
   blocking, state transitions.
 - record_decision (D10): lifecycle transitions + events appended.
@@ -31,9 +30,9 @@ import pandas as pd
 import pytest
 
 from src.strategy.turtle_rev.daily import (
+    _adx_gate_ok,
     evaluate_ticker,
     merge_bars,
-    next_trading_day_default,
     resolve_target_expiry,
 )
 from src.strategy.turtle_rev.features import compute_oscillator_features
@@ -48,7 +47,6 @@ from src.strategy.turtle_rev.store import (
 ET = "America/New_York"
 
 FREE_SLOTS = {
-    "burst": False,
     "breakout": False,
     "underlying_breakout": False,
     "put_breakout": False,
@@ -89,18 +87,6 @@ def _find_bar(n: int, seed: int, predicate) -> int:
     raise AssertionError(f"no fixture bar found for seed {seed}")
 
 
-def burst_bar(n: int = 800, seed: int = 1) -> int:
-    """Bar where a burst fires within band with valid sigma."""
-    return _find_bar(
-        n,
-        seed,
-        lambda f: bool(f["burst"])
-        and not bool(f["outside"])
-        and f["sig_v"] == f["sig_v"]
-        and f["sig_v"] > 0,
-    )
-
-
 def breakout_bar(n: int = 800, seed: int = 1) -> int:
     """Bar with >= 2 consecutive closes outside the bound."""
     return _find_bar(n, seed, lambda f: int(f["consec_outside"]) >= 2)
@@ -137,9 +123,30 @@ def sine_daily(n: int = 80) -> pd.DataFrame:
 
 
 def trend_daily(n: int = 80) -> pd.DataFrame:
-    """Monotonic +1%/day → ADX → 100 → TREND regime."""
+    """Chop-then-trend tape → ADX high (>= ~99) AND still rising at the tail.
+
+    60 bars of ±0.3% sawtooth followed by +1%/day for the last 20 bars.
+    A purely monotonic tape saturates Wilder ADX at exactly 100.0 (flat →
+    the rising breakout gate fails closed); the sawtooth warmup keeps the
+    tail mid-ramp and strictly rising — TREND regime + gate passes.
+    """
+    n_chop = n - 20
+    rets = np.zeros(n)
+    rets[:n_chop] = 0.003 * np.tile([1, -1], (n_chop + 1) // 2)[:n_chop]
+    rets[n_chop:] = 0.01
+    return daily_ohlc(100.0 * np.cumprod(1.0 + rets))
+
+
+def sawtooth_daily(n: int = 80) -> pd.DataFrame:
+    """Pure ±0.3% sawtooth → Wilder ADX saturates flat at 100.0.
+
+    Every day is a one-way move under the daily_ohlc construction, so
+    DX = 100 throughout and ADX converges to exactly 100.0 — a high
+    level that never rises (the rising breakout gate fails closed).
+    """
     k = np.arange(n)
-    return daily_ohlc(100.0 * (1.01 ** k))
+    rets = 0.003 * np.tile([1, -1], (n + 1) // 2)[:n]
+    return daily_ohlc(100.0 * np.cumprod(1.0 + rets))
 
 
 def bars_from_df(df: pd.DataFrame) -> list[dict]:
@@ -311,50 +318,12 @@ class TestMergeBars:
 
 
 # ---------------------------------------------------------------------------
-# Expiry resolution (D6 / D12)
+# Expiry resolution (D6)
 # ---------------------------------------------------------------------------
 
 
 class TestExpiryResolution:
-    """D6: 2 DTE = first listed strictly after next trading day."""
-
-    def test_dec23_example(self):
-        """Dec 23 run: next td Dec 24 → first expiry after that = Dec 31."""
-        expiry, rule = resolve_target_expiry(
-            sleeve="burst",
-            dte_target=2,
-            listed_expirations=["2026-12-24", "2026-12-31", "2027-01-08"],
-            as_of_date=date(2026, 12, 23),
-            next_trading_day="2026-12-24",
-        )
-        assert expiry == "2026-12-31"
-        assert rule == "range_2dte"
-
-    def test_friday_run_skips_weekend(self):
-        """Friday as_of, no hint → next td Monday; strictly after it."""
-        expiry, _ = resolve_target_expiry(
-            sleeve="burst",
-            dte_target=2,
-            listed_expirations=["2027-01-11", "2027-01-15"],
-            as_of_date=date(2027, 1, 8),  # Friday
-        )
-        assert expiry == "2027-01-15"
-
-    def test_hint_changes_resolution(self):
-        """D12 hint (holiday discovery) overrides the weekend fallback."""
-        listed = ["2027-01-12", "2027-01-15"]
-        # No hint: next td = Mon Jan 11 → first after = Jan 12.
-        expiry_no_hint, _ = resolve_target_expiry(
-            sleeve="burst", dte_target=2, listed_expirations=listed,
-            as_of_date=date(2027, 1, 8),
-        )
-        # Hint: Mon Jan 11 is a holiday → next td Tue Jan 12 → Jan 15.
-        expiry_hint, _ = resolve_target_expiry(
-            sleeve="burst", dte_target=2, listed_expirations=listed,
-            as_of_date=date(2027, 1, 8), next_trading_day="2027-01-13",
-        )
-        assert expiry_no_hint == "2027-01-12"
-        assert expiry_hint == "2027-01-15"
+    """D6: nearest listed expiry with DTE >= target."""
 
     def test_breakout_nearest_ge_target(self):
         """30 DTE breakout: nearest listed with DTE >= 30 (dry-run default)."""
@@ -369,11 +338,11 @@ class TestExpiryResolution:
 
     def test_no_listed_expirations_unresolved(self):
         expiry, rule = resolve_target_expiry(
-            sleeve="burst", dte_target=2, listed_expirations=None,
+            sleeve="breakout", dte_target=30, listed_expirations=None,
             as_of_date=date(2026, 12, 23),
         )
         assert expiry is None
-        assert rule == "range_2dte"
+        assert rule == "nearest_ge_target"
 
     def test_stock_sleeve_no_expiry(self):
         expiry, rule = resolve_target_expiry(
@@ -382,11 +351,6 @@ class TestExpiryResolution:
         )
         assert expiry is None and rule is None
 
-    def test_next_trading_day_default_weekdays(self):
-        assert next_trading_day_default(date(2026, 12, 23)) == date(2026, 12, 24)  # Wed→Thu
-        assert next_trading_day_default(date(2027, 1, 8)) == date(2027, 1, 11)  # Fri→Mon
-        assert next_trading_day_default(date(2027, 1, 9)) == date(2027, 1, 11)  # Sat→Mon
-
 
 # ---------------------------------------------------------------------------
 # Engine: evaluate_ticker
@@ -394,8 +358,8 @@ class TestExpiryResolution:
 
 
 def _eval(five_minute, daily, *, config=None, positions=None, slots=None,
-          cooldowns=None, prev_run=None, listed_expirations=None,
-          next_trading_day=None, now="2026-01-05T21:30:00+00:00"):
+          prev_run=None, listed_expirations=None,
+          now="2026-01-05T21:30:00+00:00"):
     return evaluate_ticker(
         ticker="TST",
         five_minute=five_minute,
@@ -403,54 +367,49 @@ def _eval(five_minute, daily, *, config=None, positions=None, slots=None,
         config=config or TurtleConfig(),
         positions=positions or [],
         slots=slots or dict(FREE_SLOTS),
-        cooldowns=cooldowns if cooldowns is not None else {"burst_last_entry_ts": None},
         prev_run=prev_run,
         listed_expirations=listed_expirations,
-        next_trading_day=next_trading_day,
         now=now,
     )
 
 
 class TestEvaluateTicker:
-    """Signal scan, gates, cooldowns, slots, changes diff."""
+    """Signal scan, gates, slots, changes diff."""
 
-    def test_burst_candidate_emitted(self):
-        """Burst within band + RANGE regime → burst call/put candidate."""
-        i = burst_bar()
+    def test_breakout_candidate_emitted(self):
+        """>= 2 consecutive outside-bound closes + ADX >= 35 rising → breakout candidate."""
+        i = breakout_bar()
         fm = walk_5m(i + 1, 1)
-        out = _eval(fm, sine_daily())
-        assert len(out.signal_candidates) == 1
-        c = out.signal_candidates[0]
-        assert c.sleeve == "burst"
+        out = _eval(fm, trend_daily())  # ADX → 100 ≥ breakout_adx_min
+        assert out.regime["adx"] >= 35
+        assert out.regime["adx_rising"] is True
+        sleeves = [c.sleeve for c in out.signal_candidates]
+        assert "breakout" in sleeves
+        c = next(c for c in out.signal_candidates if c.sleeve == "breakout")
         assert c.instrument == "option"
         assert c.type in ("call", "put")
         assert c.pricing == "synthetic_bs"
         assert c.synthetic.premium_est > 0
         assert c.synthetic.contracts_est >= 1
-        assert c.target_dte == 2
-        # Cooldown set on emission (mirrors backtest entry).
-        assert out.cooldowns["burst_last_entry_ts"] == out.market["as_of_bar"]
-        assert any(e["type"] == "cooldown_set" for e in out.events)
-        assert any(e["type"] == "signal" for e in out.events)
-
-    def test_breakout_candidate_emitted(self):
-        """>= 2 consecutive outside-bound closes + ADX >= 30 → breakout candidate."""
-        i = breakout_bar()
-        fm = walk_5m(i + 1, 1)
-        out = _eval(fm, trend_daily())  # ADX → 100 ≥ breakout_adx_min
-        assert out.regime["adx"] >= 30
-        sleeves = [c.sleeve for c in out.signal_candidates]
-        assert "breakout" in sleeves
-        c = next(c for c in out.signal_candidates if c.sleeve == "breakout")
         assert c.target_dte == 30
         assert c.target_delta == 0.30
+        assert any(e["type"] == "signal" for e in out.events)
 
     def test_adx_gate_blocks_breakout_in_range(self):
-        """Low ADX (sine → RANGE) blocks the breakout sleeve (gate >= 30)."""
+        """Low ADX (sine → RANGE) blocks the breakout sleeve (gate >= 35 + rising)."""
         i = breakout_bar()
         fm = walk_5m(i + 1, 1)
         out = _eval(fm, sine_daily())
         assert out.regime["adx"] < 30
+        assert not any(c.sleeve == "breakout" for c in out.signal_candidates)
+
+    def test_adx_flat_blocks_breakout(self):
+        """ADX stuck flat at a high level (sawtooth tape) fails the rising gate."""
+        i = breakout_bar()
+        fm = walk_5m(i + 1, 1)
+        out = _eval(fm, sawtooth_daily())
+        assert out.regime["adx"] is not None and out.regime["adx"] >= 35
+        assert out.regime["adx_rising"] is False
         assert not any(c.sleeve == "breakout" for c in out.signal_candidates)
 
     def test_adx_nan_blocks_breakout(self):
@@ -461,43 +420,13 @@ class TestEvaluateTicker:
         assert out.regime["adx"] is None
         assert not any(c.sleeve == "breakout" for c in out.signal_candidates)
 
-    def test_adx_gate_blocks_burst_in_trend(self):
-        """Trend regime (ADX 100 ≥ 20) blocks the burst sleeve."""
-        i = burst_bar()
-        fm = walk_5m(i + 1, 1)
-        out = _eval(fm, trend_daily())
-        assert out.regime["class"] == "TREND"
-        assert out.regime["adx"] >= 20
-        assert not any(c.sleeve == "burst" for c in out.signal_candidates)
-
-    def test_adx_nan_blocks_burst(self):
-        """No daily bars → ADX NaN → regime UNKNOWN → burst gated off."""
-        i = burst_bar()
-        fm = walk_5m(i + 1, 1)
-        out = _eval(fm, daily_ohlc(np.full(5, 100.0)).iloc[:0])
-        assert out.regime["class"] == "UNKNOWN"
-        assert out.regime["adx"] is None
-        assert not any(c.sleeve == "burst" for c in out.signal_candidates)
-
-    def test_cooldown_blocks_burst(self):
-        """Burst within the cooldown window (12 bars) does not re-fire."""
-        i = burst_bar()
-        fm = walk_5m(i + 1, 1)
-        recent = fm.index[-7]  # 6 bars back → inside cooldown
-        out = _eval(fm, sine_daily(), cooldowns={"burst_last_entry_ts": str(recent)})
-        assert not any(c.sleeve == "burst" for c in out.signal_candidates)
-
-        old = fm.index[-14]  # 13 bars back → cooldown expired
-        out2 = _eval(fm, sine_daily(), cooldowns={"burst_last_entry_ts": str(old)})
-        assert any(c.sleeve == "burst" for c in out2.signal_candidates)
-
     def test_slot_exclusivity(self):
-        """An occupied burst slot suppresses the burst candidate."""
-        i = burst_bar()
+        """An occupied breakout slot suppresses the breakout candidate."""
+        i = breakout_bar()
         fm = walk_5m(i + 1, 1)
-        slots = dict(FREE_SLOTS, burst=True)
-        out = _eval(fm, sine_daily(), slots=slots)
-        assert not any(c.sleeve == "burst" for c in out.signal_candidates)
+        slots = dict(FREE_SLOTS, breakout=True)
+        out = _eval(fm, trend_daily(), slots=slots)
+        assert not any(c.sleeve == "breakout" for c in out.signal_candidates)
 
     def test_insufficient_bars_raises(self):
         fm = walk_5m(100, 1)
@@ -506,37 +435,37 @@ class TestEvaluateTicker:
 
     def test_changes_diff_first_run(self):
         """First run: no slot/status diffs (no baseline)."""
-        i = burst_bar()
-        out = _eval(walk_5m(i + 1, 1), sine_daily())
+        i = breakout_bar()
+        out = _eval(walk_5m(i + 1, 1), trend_daily())
         assert out.changes["slots_changed"] == []
         assert out.changes["positions_status_changed"] == []
         assert len(out.changes["new_signals"]) == len(out.signal_candidates)
 
     def test_changes_diff_second_run(self):
         """Second run diffs slots/statuses vs the previous run snapshot."""
-        i = burst_bar()
+        i = breakout_bar()
         fm = walk_5m(i + 1, 1)
-        out1 = _eval(fm, sine_daily())
+        out1 = _eval(fm, trend_daily())
         # Simulate a proposal landing between runs: slot reserved, position open.
         pos = Position(
-            id="P1", ticker="TST", mode="burst", instrument="option", type="call",
-            direction=1, strike=100.0, dte_target=2, target_expiry="2026-02-01",
-            budget=2000, contracts_est=1, entry_ts=str(fm.index[-1]),
+            id="P1", ticker="TST", mode="breakout", instrument="option", type="call",
+            direction=1, strike=100.0, dte_target=30, target_expiry="2026-02-01",
+            budget=5000, contracts_est=1, entry_ts=str(fm.index[-1]),
             entry_spot=100.0, status="open",
             synthetic={"spot": 100.0, "premium_est": 1.0, "contracts_est": 1,
                        "as_of_bar": str(fm.index[-1])},
             created_at="2026-01-05T21:30:00+00:00",
         )
         out2 = _eval(
-            fm, sine_daily(),
+            fm, trend_daily(),
             positions=[pos],
-            slots=dict(FREE_SLOTS, burst=True),
-            cooldowns=out1.cooldowns,
+            slots=dict(FREE_SLOTS, breakout=True),
             prev_run=out1.run_entry,
         )
-        assert out2.changes["slots_changed"] == ["burst"]
+        assert out2.changes["slots_changed"] == ["breakout"]
         assert out2.changes["positions_status_changed"] == ["P1"]
-        assert out2.changes["new_signals"] == []  # cooldown blocks re-fire
+        # Slot exclusivity blocks the re-fire (no duplicate candidate).
+        assert out2.changes["new_signals"] == []
 
     def test_exit_candidate_tp(self):
         """A position whose synthetic mark runs +70% emits a tp exit."""
@@ -546,9 +475,9 @@ class TestEvaluateTicker:
         # by setting a low synthetic entry premium so any mark TPs.
         entry_ts = str(fm.index[-51])
         pos = Position(
-            id="P2", ticker="TST", mode="burst", instrument="option", type="call",
-            direction=1, strike=50.0, dte_target=2, target_expiry="2027-06-01",
-            budget=2000, contracts_est=1, entry_ts=entry_ts,
+            id="P2", ticker="TST", mode="breakout", instrument="option", type="call",
+            direction=1, strike=50.0, dte_target=30, target_expiry="2027-06-01",
+            budget=5000, contracts_est=1, entry_ts=entry_ts,
             entry_spot=float(fm["close"].iloc[-51]), status="open",
             synthetic={"spot": 100.0, "premium_est": 0.01, "contracts_est": 1,
                        "as_of_bar": entry_ts},
@@ -630,9 +559,9 @@ class TestEvaluateTicker:
         i = breakout_bar()
         fm = walk_5m(i + 1, 1)
         pos = Position(
-            id="P3", ticker="TST", mode="burst", instrument="option", type="call",
-            direction=1, strike=50.0, dte_target=2, target_expiry="2027-06-01",
-            budget=2000, contracts_est=1, entry_ts=str(fm.index[-51]),
+            id="P3", ticker="TST", mode="breakout", instrument="option", type="call",
+            direction=1, strike=50.0, dte_target=30, target_expiry="2027-06-01",
+            budget=5000, contracts_est=1, entry_ts=str(fm.index[-51]),
             entry_spot=100.0, status="open",
             synthetic={"spot": 100.0, "premium_est": 0.01, "contracts_est": 1,
                        "as_of_bar": str(fm.index[-51])},
@@ -662,22 +591,23 @@ def srv(tmp_path, monkeypatch):
 
 
 @pytest.fixture()
-def burst_candidate(srv):
-    """Ingest + run a burst fixture; return (candidate dict, ticker)."""
-    ticker = "BURST"
-    i = burst_bar()
-    ingest_fixture(srv, ticker, five_minute=walk_5m(i + 1, 1), daily=sine_daily())
+def breakout_candidate(srv):
+    """Ingest + run a breakout fixture; return (candidate dict, ticker)."""
+    ticker = "BUST"
+    i = breakout_bar()
+    ingest_fixture(srv, ticker, five_minute=walk_5m(i + 1, 1), daily=trend_daily())
     r = srv.run([ticker])
     cands = r["results"][ticker]["signal_candidates"]
     assert len(cands) >= 1, r["errors"]
-    return cands[0], ticker
+    bo = next(c for c in cands if c["sleeve"] == "breakout")
+    return bo, ticker
 
 
 class TestPropose:
     """D5 validation: blocks vs warnings; state transitions."""
 
-    def test_clean_quote_proposes_without_warnings(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_clean_quote_proposes_without_warnings(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         prem = cand["synthetic"]["premium_est"]
         p = srv.propose(ticker, cand["id"], {
             "contract_id": "c1", "occ": "X", "mark": prem,
@@ -686,12 +616,12 @@ class TestPropose:
         })
         assert p["status"] == "proposed"
         assert p["live"]["warnings"] == []
-        assert srv.store.get(ticker).slots["burst"] is True
+        assert srv.store.get(ticker).slots["breakout"] is True
         # Candidate consumed.
         assert srv.store.get(ticker).signal_candidates == []
 
-    def test_zero_book_blocked(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_zero_book_blocked(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         r = srv.propose(ticker, cand["id"], {
             "contract_id": "c1", "mark": 1.0, "bid": 0.0, "ask": 1.2,
         })
@@ -699,8 +629,8 @@ class TestPropose:
         assert any("book closed" in b for b in r["reasons"])
         assert srv.store.get(ticker).open_positions == []
 
-    def test_untradable_blocked(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_untradable_blocked(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         r = srv.propose(ticker, cand["id"], {
             "contract_id": "c1", "mark": 1.0, "bid": 0.9, "ask": 1.1,
             "tradable": False,
@@ -708,9 +638,9 @@ class TestPropose:
         assert r["error"] == "blocked"
         assert any("tradability" in b for b in r["reasons"])
 
-    def test_warnings_do_not_block(self, srv, burst_candidate):
+    def test_warnings_do_not_block(self, srv, breakout_candidate):
         """Divergence, thin OI/volume, wide spread → warnings, not blocks."""
-        cand, ticker = burst_candidate
+        cand, ticker = breakout_candidate
         prem = cand["synthetic"]["premium_est"]
         p = srv.propose(ticker, cand["id"], {
             "contract_id": "c1", "mark": prem * 3.0,  # >50% divergence
@@ -724,14 +654,14 @@ class TestPropose:
         assert "volume" in w
         assert "spread" in w
 
-    def test_unknown_candidate_errors(self, srv, burst_candidate):
-        _, ticker = burst_candidate
+    def test_unknown_candidate_errors(self, srv, breakout_candidate):
+        _, ticker = breakout_candidate
         r = srv.propose(ticker, "NOPE", {"contract_id": "c", "mark": 1, "bid": 1, "ask": 1})
         assert "error" in r and "unknown candidate" in r["error"]
 
-    def test_propose_auto_flushes(self, srv, burst_candidate, tmp_path):
+    def test_propose_auto_flushes(self, srv, breakout_candidate, tmp_path):
         """D13: propose persists the ticker immediately."""
-        cand, ticker = burst_candidate
+        cand, ticker = breakout_candidate
         prem = cand["synthetic"]["premium_est"]
         srv.propose(ticker, cand["id"], {
             "contract_id": "c1", "mark": prem, "bid": prem * 0.99,
@@ -745,10 +675,10 @@ class TestRunTool:
 
     def test_bad_knobs_isolated_per_ticker(self, srv):
         """An invalid knob value errors that ticker only; others proceed."""
-        i = burst_bar()
+        i = breakout_bar()
         fm = walk_5m(i + 1, 1)
-        ingest_fixture(srv, "GOOD", five_minute=fm, daily=sine_daily())
-        ingest_fixture(srv, "BAD", five_minute=fm, daily=sine_daily())
+        ingest_fixture(srv, "GOOD", five_minute=fm, daily=trend_daily())
+        ingest_fixture(srv, "BAD", five_minute=fm, daily=trend_daily())
         r = srv.run(
             ["GOOD", "BAD"],
             knobs={"GOOD": {"bound_mult": 2.5}, "BAD": {"osc_span": "abc"}},
@@ -760,9 +690,9 @@ class TestRunTool:
 
     def test_knobs_changed_event_on_change(self, srv):
         """D8: a knob change raises a knobs_changed event."""
-        i = burst_bar()
+        i = breakout_bar()
         fm = walk_5m(i + 1, 1)
-        ingest_fixture(srv, "KNB", five_minute=fm, daily=sine_daily())
+        ingest_fixture(srv, "KNB", five_minute=fm, daily=trend_daily())
         srv.run(["KNB"], knobs={"KNB": {"osc_span": 24}})
         types = [e["type"] for e in srv.store.get("KNB").events]
         assert "knobs_changed" in types
@@ -782,14 +712,14 @@ class TestRecordDecision:
             "ask": prem * 1.01, "oi": 500, "volume": 100,
         })
 
-    def test_approve_requires_fill(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_approve_requires_fill(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         r = srv.record_decision(ticker, p["id"], "approve")
         assert "error" in r and "fill" in r["error"]
 
-    def test_approve_opens_and_logs(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_approve_opens_and_logs(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         r = srv.record_decision(ticker, p["id"], "approve",
                                 {"premium": 1.23, "contracts": 2, "as_of": "t"})
@@ -798,42 +728,42 @@ class TestRecordDecision:
         types = [e["type"] for e in srv.store.get(ticker).events]
         assert "proposal" in types and "decision" in types and "opened" in types
 
-    def test_approve_wrong_status_errors(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_approve_wrong_status_errors(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         srv.record_decision(ticker, p["id"], "approve", {"premium": 1.0})
         r = srv.record_decision(ticker, p["id"], "approve", {"premium": 1.0})
         assert "error" in r
 
-    def test_reject_releases_slot(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_reject_releases_slot(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         r = srv.record_decision(ticker, p["id"], "reject")
         assert r["status"] == "rejected"
-        assert srv.store.get(ticker).slots["burst"] is False
+        assert srv.store.get(ticker).slots["breakout"] is False
         types = [e["type"] for e in srv.store.get(ticker).events]
         assert "decision" in types
 
-    def test_close_requires_open(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_close_requires_open(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         r = srv.record_decision(ticker, p["id"], "close", {"premium": 1.0})
         assert "error" in r  # proposed → cannot close
 
-    def test_close_logs_reason_and_releases_slot(self, srv, burst_candidate):
-        cand, ticker = burst_candidate
+    def test_close_logs_reason_and_releases_slot(self, srv, breakout_candidate):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         srv.record_decision(ticker, p["id"], "approve", {"premium": 1.0})
         r = srv.record_decision(ticker, p["id"], "close",
                                 {"premium": 2.0, "contracts": 1})
         assert r["status"] == "closed"
         assert r["exit"]["reason"] == "manual"  # no exit candidate fired
-        assert srv.store.get(ticker).slots["burst"] is False
+        assert srv.store.get(ticker).slots["breakout"] is False
         types = [e["type"] for e in srv.store.get(ticker).events]
         assert "closed" in types
 
-    def test_decision_auto_flushes(self, srv, burst_candidate, tmp_path):
-        cand, ticker = burst_candidate
+    def test_decision_auto_flushes(self, srv, breakout_candidate, tmp_path):
+        cand, ticker = breakout_candidate
         p = self._propose(srv, cand, ticker)
         srv.store._dirty.clear()  # isolate: only the decision should flush
         srv.record_decision(ticker, p["id"], "reject")
@@ -843,6 +773,34 @@ class TestRecordDecision:
 # ---------------------------------------------------------------------------
 # StateStore (D11)
 # ---------------------------------------------------------------------------
+
+
+class TestAdxGate:
+    """_adx_gate_ok: ADX >= min AND rising vs prior session (fail closed)."""
+
+    def test_rising_above_min_passes(self):
+        assert _adx_gate_ok(40.0, 39.0, 35.0) is True
+
+    def test_flat_blocks(self):
+        assert _adx_gate_ok(40.0, 40.0, 35.0) is False
+
+    def test_falling_blocks(self):
+        assert _adx_gate_ok(40.0, 41.0, 35.0) is False
+
+    def test_below_min_blocks(self):
+        assert _adx_gate_ok(34.0, 33.0, 35.0) is False
+
+    def test_rising_below_min_blocks(self):
+        assert _adx_gate_ok(30.0, 20.0, 35.0) is False
+
+    def test_none_fail_closed(self):
+        assert _adx_gate_ok(None, 40.0, 35.0) is False
+        assert _adx_gate_ok(40.0, None, 35.0) is False
+
+    def test_nan_fail_closed(self):
+        nan = float("nan")
+        assert _adx_gate_ok(nan, 40.0, 35.0) is False
+        assert _adx_gate_ok(40.0, nan, 35.0) is False
 
 
 class TestStateStore:
@@ -886,7 +844,7 @@ class TestStateStore:
         import json
 
         data = json.loads((tmp_path / "state" / "AAA.json").read_text())
-        assert data["schema_version"] == 1
+        assert data["schema_version"] == 3
         assert data["ticker"] == "AAA"
 
     def test_schema_version_guard(self, tmp_path):
@@ -899,6 +857,79 @@ class TestStateStore:
         with pytest.raises(StateSchemaError, match="schema_version"):
             store.get("OLD")
 
+    def test_v1_state_migrates_to_v3(self, tmp_path):
+        """v1 (burst sleeve) state loads as v3: burst slot, cooldowns and
+        burst config keys stripped; the ADX gate bumped to 35; everything
+        else preserved."""
+        import json
+
+        d = tmp_path / "state"
+        d.mkdir(parents=True)
+        v1 = {
+            "ticker": "MIG", "schema_version": 1,
+            "config": {"bound_mult": 2.5, "osc_span": 24,
+                       "burst_budget": 2000.0, "burst_cooldown": 12,
+                       "range_dte": 2, "range_delta": 0.40},
+            "slots": {"burst": False, "breakout": True,
+                      "underlying_breakout": False, "put_breakout": False,
+                      "hedge": False},
+            "cooldowns": {"burst_last_entry_ts": "2026-01-01T00:00:00Z"},
+            "open_positions": [],
+            "events": [{"ts": "t", "type": "signal", "detail": {}}],
+        }
+        (d / "MIG.json").write_text(json.dumps(v1))
+        store = StateStore(d)
+        st = store.get("MIG")
+        assert st.schema_version == 3
+        assert "burst" not in st.slots
+        assert st.slots["breakout"] is True
+        assert not hasattr(st, "cooldowns")
+        assert st.config.bound_mult == 2.5
+        assert st.config.osc_span == 24
+        assert st.config.breakout_adx_min == 35.0
+        assert len(st.events) == 1
+
+    def test_v2_state_migrates_to_v3(self, tmp_path):
+        """v2 state loads as v3: the old default ADX gate (30.0) bumps to
+        35.0; deliberately tuned values are preserved."""
+        import json
+
+        d = tmp_path / "state"
+        d.mkdir(parents=True)
+        base = {
+            "schema_version": 2,
+            "slots": {"breakout": False, "underlying_breakout": False,
+                      "put_breakout": False, "hedge": False},
+            "open_positions": [],
+        }
+        (d / "V2A.json").write_text(json.dumps(
+            {**base, "ticker": "V2A", "config": {"breakout_adx_min": 30.0}}))
+        (d / "V2B.json").write_text(json.dumps(
+            {**base, "ticker": "V2B", "config": {"breakout_adx_min": 40.0}}))
+        store = StateStore(d)
+        st_a = store.get("V2A")
+        st_b = store.get("V2B")
+        assert st_a.schema_version == 3
+        assert st_a.config.breakout_adx_min == 35.0
+        assert st_b.config.breakout_adx_min == 40.0  # tuned value kept
+
+    def test_v1_migration_refuses_active_burst_position(self, tmp_path):
+        """An open/proposed burst position blocks the migration (manual fix)."""
+        import json
+
+        d = tmp_path / "state"
+        d.mkdir(parents=True)
+        v1 = {
+            "ticker": "MBAD", "schema_version": 1,
+            "open_positions": [
+                {"id": "B1", "ticker": "MBAD", "mode": "burst", "status": "open"}
+            ],
+        }
+        (d / "MBAD.json").write_text(json.dumps(v1))
+        store = StateStore(d)
+        with pytest.raises(StateSchemaError, match="burst position"):
+            store.get("MBAD")
+
     def test_roundtrip_preserves_state(self, tmp_path):
         store = StateStore(tmp_path / "state")
         st = store.get("RT")
@@ -907,9 +938,9 @@ class TestStateStore:
         st.daily = sine_daily(40)
         st.open_positions = [
             Position(
-                id="RT-1", ticker="RT", mode="burst", instrument="option",
-                type="call", direction=1, strike=100.0, dte_target=2,
-                target_expiry="2026-02-01", budget=2000, contracts_est=1,
+                id="RT-1", ticker="RT", mode="breakout", instrument="option",
+                type="call", direction=1, strike=100.0, dte_target=30,
+                target_expiry="2026-02-01", budget=5000, contracts_est=1,
                 entry_ts="2026-01-02T15:00:00+00:00", entry_spot=100.0,
                 status="proposed",
                 synthetic={"spot": 100.0, "premium_est": 1.0, "contracts_est": 1,

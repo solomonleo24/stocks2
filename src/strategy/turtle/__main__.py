@@ -31,7 +31,7 @@ from src.ingest.technical_storage import TechnicalStorage, get_technical_or_fetc
 from src.strategy.turtle.planner import TurtleConfig, TurtlePlanner
 
 DEFAULT_SQLITE = "data/stocks.db"
-DEFAULT_STATE = ".agents/skills/turtle/state.json"
+DEFAULT_STATE = ".agents/skills/osc-breakout/state.json"
 #: Default trading universe: MAG7 + SPYM + QQQ (human decision, 2026-12).
 DEFAULT_UNIVERSE = "AAPL,MSFT,GOOGL,AMZN,NVDA,META,TSLA,SPYM,QQQ"
 MAX_RUNS_KEPT = 90

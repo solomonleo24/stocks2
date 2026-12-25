@@ -96,16 +96,22 @@ is the orchestrator and makes the final decisions. See the
 candidate list to `screened_universe`.
 2. **Verdict** — `python -m src.agents.verdict --tickers X Y Z` writes a
 markdown report to `src/agents/verdict/reports/`.
-3. **Trade** — for INVEST tickers only, apply the signals strategies in
-`src/signals/` via the walk-forward backtest engine
-(`src/backtest/engine.py::run_backtest`) to plan entries/exits.
-   For the classic Turtle read on screen passers (20/10 Donchian
-   breakout, System-1 filter, ATR sizing, 2N stops — long-only, no
-   pyramiding, advisory), see the `turtle` skill:
+3. **Trade** — for INVEST tickers only, plan entries/exits with the
+walk-forward backtest engine (`src/backtest/engine.py::run_backtest`)
+and the validation harness (`src/validation/`); build new signal
+strategies per the `strategy-creator` skill.
+   For the oscillator breakout system (turtle_rev: breakout sleeves,
+   ADX regime gates; the old mean-reversion burst sleeve was removed
+   2026-06-26) and its background
+   watchdog, see the `osc-breakout` skill; for the legacy classic
+   Donchian read on screen passers (20/10 breakout, System-1 filter,
+   ATR sizing, 2N stops — long-only, advisory):
    `python -m src.strategy.turtle --tickers <passers>`.
 4. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
    `python -m src.finnhub_news.cli_news`, `python -m src.finnhub_news.cli_metrics`,
-   `python -m src.ingest fundamentals` (10-Ks).
+   `python -m src.ingest fundamentals` (10-Ks). The `osc-breakout`
+   watchdog (`/turtle-watch start`) runs the 5m state machine in the
+   background and escalates triggers here as FlagFiles.
 
 Model: Server B `:8081` = Qwen2.5-7B (the single verdict call).
 Servers: `scripts/start_servers.sh`.

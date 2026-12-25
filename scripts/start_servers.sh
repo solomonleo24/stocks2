@@ -59,7 +59,7 @@ echo ""
 llama-server \
   -m "$MODEL_A" \
   --n-gpu-layers 999 \
-  --ctx-size 262144 \
+  --ctx-size 200000 \
   --flash-attn on \
   --host 127.0.0.1 \
   --port 8080 \
@@ -67,6 +67,7 @@ llama-server \
   --threads 10 \
   --threads-batch 10 \
   --cont-batching \
+  --jinja \
   &
 
 # ─── Server B: Small model for fast tool-use ───────────────────────
@@ -77,7 +78,7 @@ echo ""
 llama-server \
   -m "$MODEL_B" \
   --n-gpu-layers 999 \
-  --ctx-size 16384 \
+  --ctx-size 100000 \
   --flash-attn on \
   --host 127.0.0.1 \
   --port 8081 \

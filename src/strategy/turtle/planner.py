@@ -6,7 +6,7 @@ long-only with whole-share ``position_fraction`` / ``target_vol`` /
 express ATR unit sizing, per-trade 2N stops, or Wilder ADX (needs
 High/Low). This module computes those layers from full OHLCV history
 for the advisory CLI — mechanics are classic, but **not backtested**
-(known gap, see ``.agents/skills/turtle/SKILL.md``).
+(known gap, see ``.agents/skills/osc-breakout/SKILL.md``).
 
 Regime state machine (v2, human-approved 2026-12):
 

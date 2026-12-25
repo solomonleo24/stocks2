@@ -33,6 +33,8 @@ Run: ``.venv/bin/python -m src.mcp.turtle_server`` (stdio).
 
 from __future__ import annotations
 
+import json
+import os
 import signal
 import sys
 from contextlib import asynccontextmanager
@@ -61,8 +63,46 @@ STATE_DIR = PROJECT_ROOT / "data" / "turtle_rev" / "state"
 #: Module-level store — tests monkeypatch ``turtle_server.store``.
 store = StateStore(STATE_DIR)
 
+#: Watchdog pidfile (turtle_watch plan W2/W7) — when a watchdog daemon is
+#: alive it is the sole writer of the state files; this server reloads
+#: from disk before operating so it never clobbers daemon-side state
+#: (and vice versa: the daemon reloads agent-side writes each tick).
+WATCHDOG_PIDFILE = PROJECT_ROOT / "data" / "turtle_rev" / "watchdog.pid"
+
+
+def _watchdog_alive() -> bool:
+    """Whether a turtle watchdog daemon process is currently running.
+
+    Returns:
+        True when the pidfile exists and its PID is alive.
+    """
+    try:
+        data = json.loads(WATCHDOG_PIDFILE.read_text())
+        os.kill(int(data["pid"]), 0)
+        return True
+    except (OSError, ValueError, KeyError, json.JSONDecodeError):
+        return False
+
+
+def _fresh(ticker: str):
+    """Load ticker state, reloading from disk first when the watchdog runs.
+
+    Turtle_watch plan W2 coordination: while the watchdog daemon owns the
+    state files, every MCP tool reloads before reading/mutating so the
+    two processes converge on last-writer-wins with tiny conflict windows.
+
+    Args:
+        ticker: Ticker symbol.
+
+    Returns:
+        The (possibly reloaded) :class:`TickerState`.
+    """
+    t = store.normalize_ticker(ticker)
+    if _watchdog_alive():
+        store.refresh_if_stale(t)
+    return store.get(t)
+
 SLOT_BY_MODE = {
-    "burst": "burst",
     "breakout": "breakout",
     "underlying_breakout": "underlying_breakout",
     "put_breakout": "put_breakout",
@@ -137,7 +177,7 @@ def ingest_bars(
         last_ts}``.
     """
     t = store.normalize_ticker(ticker)
-    state = store.get(t)
+    state = _fresh(t)
     existing = state.five_minute if interval == "five_minute" else state.daily
     merged = merge_bars(
         existing,
@@ -241,7 +281,6 @@ def run(
     knobs: dict | None = None,
     provenance: dict | None = None,
     listed_expirations: dict | None = None,
-    next_trading_day: str | None = None,
 ) -> dict:
     """Daily read per ticker: signal candidates + exit candidates + changes.
 
@@ -264,8 +303,6 @@ def run(
         listed_expirations: Per-ticker listed expiration dates for D6
             resolution, e.g. ``{"TSM": ["2026-12-24", "2026-12-31"]}``;
             absent → candidates carry target DTE only.
-        next_trading_day: RH-discovered next trading day (D12 hint for
-            the 2 DTE expiry rule); None → today+1 skipping weekends.
 
     Returns:
         ``{"results": {ticker: {...}}, "errors": {ticker: message}}``.
@@ -281,7 +318,7 @@ def run(
             continue
         seen.add(t)
         try:
-            state = store.get(t)
+            state = _fresh(t)
             knobs_changed = _apply_knobs(
                 state, t, (knobs or {}).get(t), provenance, now
             )
@@ -292,10 +329,8 @@ def run(
                 config=state.config,
                 positions=state.open_positions,
                 slots=state.slots,
-                cooldowns=state.cooldowns,
                 prev_run=state.runs[-1] if state.runs else None,
                 listed_expirations=(listed_expirations or {}).get(t),
-                next_trading_day=next_trading_day,
                 knobs_changed=knobs_changed,
                 now=now,
             )
@@ -303,7 +338,6 @@ def run(
             state.oscillator = out.oscillator
             state.regime = out.regime
             state.slots = out.slots
-            state.cooldowns = out.cooldowns
             state.signal_candidates = out.signal_candidates
             state.updated_at = now
             store.add_events(t, out.events)
@@ -316,7 +350,6 @@ def run(
                 "oscillator": out.oscillator,
                 "market": out.market,
                 "slots": out.slots,
-                "cooldowns": out.cooldowns,
                 "signal_candidates": [c.model_dump(mode="json") for c in out.signal_candidates],
                 "exit_candidates": out.exit_candidates,
                 "changes": out.changes,
@@ -407,7 +440,7 @@ def propose(ticker: str, candidate_id: str, live_quote: dict) -> dict:
         "warnings": [...]}`` when blocked.
     """
     t = store.normalize_ticker(ticker)
-    state = store.get(t)
+    state = _fresh(t)
     candidate = next(
         (c for c in state.signal_candidates if c.id == candidate_id), None
     )
@@ -520,7 +553,7 @@ def record_decision(
         The position dict, or ``{"error": ...}``.
     """
     t = store.normalize_ticker(ticker)
-    state = store.get(t)
+    state = _fresh(t)
     position = next(
         (p for p in state.open_positions if p.id == position_id), None
     )
@@ -647,7 +680,7 @@ def state(ticker: str | None = None, include_bars: bool = False) -> dict:
     """
     if ticker is not None:
         t = store.normalize_ticker(ticker)
-        st = store.get(t)
+        st = _fresh(t)
         payload: dict = {
             "ticker": st.ticker,
             "schema_version": st.schema_version,
@@ -658,7 +691,6 @@ def state(ticker: str | None = None, include_bars: bool = False) -> dict:
             "oscillator": jsonable(st.oscillator),
             "regime": jsonable(st.regime),
             "slots": dict(st.slots),
-            "cooldowns": dict(st.cooldowns),
             "open_positions": [p.model_dump(mode="json") for p in st.open_positions],
             "signal_candidates": [c.model_dump(mode="json") for c in st.signal_candidates],
             "runs": jsonable(st.runs),
@@ -681,7 +713,7 @@ def state(ticker: str | None = None, include_bars: bool = False) -> dict:
 
     summaries = []
     for t in store.loaded_tickers():
-        st = store.get(t)
+        st = _fresh(t)
         by_status: dict[str, int] = {}
         for p in st.open_positions:
             by_status[p.status] = by_status.get(p.status, 0) + 1
@@ -726,7 +758,7 @@ def positions(ticker: str | None = None, status: str | None = None) -> dict:
         [store.normalize_ticker(ticker)] if ticker else store.loaded_tickers()
     )
     for t in targets:
-        st = store.get(t)
+        st = _fresh(t)
         for p in st.open_positions:
             if status and p.status != status:
                 continue
@@ -758,7 +790,7 @@ def events(
         [store.normalize_ticker(ticker)] if ticker else store.loaded_tickers()
     )
     for t in targets:
-        st = store.get(t)
+        st = _fresh(t)
         for ev in st.events:
             if since and str(ev.get("ts", "")) < since:
                 continue

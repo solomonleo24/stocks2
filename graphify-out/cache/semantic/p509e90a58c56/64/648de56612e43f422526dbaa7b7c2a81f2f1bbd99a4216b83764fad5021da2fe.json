@@ -1,0 +1,1 @@
+{"nodes": [{"id": "src_strategy_regime_engine", "label": "Regime Engine", "file_type": "code", "source_file": "MULTI_TICKER_ANALYSIS_SUMMARY.md", "rationale": "5-year log-regression engine for classifying market regimes based on residual sigma units."}], "edges": [], "hyperedges": []}

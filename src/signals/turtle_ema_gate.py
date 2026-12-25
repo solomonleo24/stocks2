@@ -7,7 +7,7 @@ standard engine and the step1–step4 validation flow. The ADX chop /
 trend regime is **not** backtestable here — the engine populates only
 ``raw.close`` and the permutation harness fabricates High/Low with
 noise — so it lives in the advisory CLI only (documented gap in
-``.agents/skills/turtle/SKILL.md``).
+``.agents/skills/osc-breakout/SKILL.md``).
 
 - **Entry:** close breaks above the ``entry_window``-day closing high
   AND ``ema_fast`` > ``ema_slow`` (bull-trend gate).

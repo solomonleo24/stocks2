@@ -46,15 +46,19 @@ _BAR_COLUMNS_DAY = ("open", "high", "low", "close", "volume")
 
 #: Default slot occupancy (all sleeves free).
 DEFAULT_SLOTS = {
-    "burst": False,
     "breakout": False,
     "underlying_breakout": False,
     "put_breakout": False,
     "hedge": False,
 }
 
-#: Default cooldown state.
-DEFAULT_COOLDOWNS = {"burst_last_entry_ts": None}
+#: Config keys removed by the v1 → v2 migration (burst sleeve removal).
+_V1_STRIP_CONFIG_KEYS = (
+    "burst_budget",
+    "burst_cooldown",
+    "range_dte",
+    "range_delta",
+)
 
 
 class StateSchemaError(Exception):
@@ -174,7 +178,6 @@ class TickerState:
         oscillator: Last run's oscillator read.
         regime: Last run's ADX regime read.
         slots: Slot occupancy per sleeve.
-        cooldowns: Cooldown state (``burst_last_entry_ts``).
         open_positions: All positions ever proposed (status field tracks
             proposed/open/rejected/closed — audit trail).
         events: Append-only event log (capped at :data:`MAX_EVENTS`).
@@ -192,7 +195,6 @@ class TickerState:
     oscillator: dict = field(default_factory=dict)
     regime: dict = field(default_factory=dict)
     slots: dict = field(default_factory=lambda: dict(DEFAULT_SLOTS))
-    cooldowns: dict = field(default_factory=lambda: dict(DEFAULT_COOLDOWNS))
     open_positions: list[Position] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
     runs: list[dict] = field(default_factory=list)
@@ -213,6 +215,9 @@ class StateStore:
         self.state_dir = Path(state_dir)
         self._states: dict[str, TickerState] = {}
         self._dirty: set[str] = set()
+        #: State-file mtime (epoch seconds) at last load/flush per ticker —
+        #: basis for :meth:`refresh_if_stale` (turtle_watch plan W2).
+        self._seen_mtime: dict[str, float] = {}
 
     # --- Access ------------------------------------------------------------
 
@@ -250,7 +255,65 @@ class StateStore:
         t = self.normalize_ticker(ticker)
         if t not in self._states:
             self._states[t] = self._load(t)
+            self._seen_mtime[t] = self._file_mtime(self._path(t))
         return self._states[t]
+
+    def _file_mtime(self, path: Path) -> float:
+        """Mtime (epoch seconds) of ``path``, or 0.0 when absent."""
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+    def reload(self, ticker: str) -> TickerState:
+        """Drop the cached state for ``ticker`` and re-read it from disk.
+
+        Used by concurrent-process coordination (turtle_watch plan W2):
+        the MCP server reloads before mutating so it never clobbers state
+        the watchdog flushed since this process last loaded.
+
+        Args:
+            ticker: Ticker symbol.
+
+        Returns:
+            The freshly loaded :class:`TickerState`.
+
+        Raises:
+            StateSchemaError: On an unknown ``schema_version``.
+        """
+        t = self.normalize_ticker(ticker)
+        self._states.pop(t, None)
+        self._dirty.discard(t)
+        state = self._load(t)
+        self._states[t] = state
+        self._seen_mtime[t] = self._file_mtime(self._path(t))
+        return state
+
+    def refresh_if_stale(self, ticker: str) -> bool:
+        """Reload ``ticker`` from disk when the state file changed since load.
+
+        Compares the state file's mtime against the mtime recorded at the
+        last load/flush. No-op (returns False) when the file is missing,
+        unchanged, or not cached in memory.
+
+        Args:
+            ticker: Ticker symbol.
+
+        Returns:
+            True when the in-memory state was replaced by a disk reload.
+
+        Raises:
+            StateSchemaError: On an unknown ``schema_version``.
+        """
+        t = self.normalize_ticker(ticker)
+        if t not in self._states:
+            return False
+        path = self._path(t)
+        mtime = self._file_mtime(path)
+        if mtime and mtime > self._seen_mtime.get(t, 0.0):
+            self.reload(t)
+            return True
+        return False
 
     def dirty_tickers(self) -> list[str]:
         """Tickers with in-memory mutations not yet flushed."""
@@ -322,6 +385,7 @@ class StateStore:
             tmp = path.with_name(path.name + ".tmp")
             tmp.write_text(payload)
             os.replace(tmp, path)
+            self._seen_mtime[t] = self._file_mtime(path)
             flushed.append(t)
             total += len(payload.encode("utf-8"))
             self._dirty.discard(t)
@@ -347,7 +411,6 @@ class StateStore:
             "oscillator": jsonable(state.oscillator),
             "regime": jsonable(state.regime),
             "slots": dict(state.slots),
-            "cooldowns": dict(state.cooldowns),
             "open_positions": [p.model_dump(mode="json") for p in state.open_positions],
             "events": jsonable(state.events),
             "runs": jsonable(state.runs),
@@ -377,23 +440,26 @@ class StateStore:
 
         data = json.loads(path.read_text())
         version = data.get("schema_version")
-        if version != SCHEMA_VERSION:
+        if version not in (1, 2, SCHEMA_VERSION):
             raise StateSchemaError(
                 f"{path}: schema_version {version!r} != supported "
                 f"{SCHEMA_VERSION} — migrate or refuse; never silently "
                 f"discarding state"
             )
+        if version == 1:
+            data = _migrate_v1(data)
+        if data.get("schema_version") == 2:
+            data = _migrate_v2(data)
 
         state = TickerState(
             ticker=ticker,
-            schema_version=version,
+            schema_version=SCHEMA_VERSION,
             updated_at=data.get("updated_at", _utcnow_iso()),
             config=TurtleConfig.model_validate(data.get("config", {})),
             market=data.get("market", {}),
             oscillator=data.get("oscillator", {}),
             regime=data.get("regime", {}),
             slots={**DEFAULT_SLOTS, **data.get("slots", {})},
-            cooldowns={**DEFAULT_COOLDOWNS, **data.get("cooldowns", {})},
             open_positions=[
                 Position.model_validate(p) for p in data.get("open_positions", [])
             ],
@@ -407,3 +473,68 @@ class StateStore:
             five_minute=records_to_bars(data.get("five_minute", []), "five_minute"),
         )
         return state
+
+
+def _migrate_v1(data: dict) -> dict:
+    """Migrate a v1 state dict (burst sleeve) to the v2 shape.
+
+    v2 removed the burst sleeve: strip the ``burst`` slot, the cooldowns
+    block (burst-only), and the burst config keys. Historical audit data
+    (events, runs, closed/rejected positions) is preserved as-is. Open
+    burst positions would be a manual-intervention case — none exist as
+    of the migration; refuse rather than discard.
+
+    Args:
+        data: Parsed v1 state file dict.
+
+    Returns:
+        A migrated copy (v2 shape).
+
+    Raises:
+        StateSchemaError: On an open/proposed burst position.
+    """
+    out = dict(data)
+    bad = [
+        p.get("id")
+        for p in out.get("open_positions", [])
+        if p.get("mode") == "burst" and p.get("status") in ("proposed", "open")
+    ]
+    if bad:
+        raise StateSchemaError(
+            f"state file has active burst position(s) {bad} — close them "
+            f"manually before the burst-sleeve removal migration"
+        )
+    slots = dict(out.get("slots", {}))
+    slots.pop("burst", None)
+    out["slots"] = slots
+    out.pop("cooldowns", None)
+    config = dict(out.get("config", {}))
+    for key in _V1_STRIP_CONFIG_KEYS:
+        config.pop(key, None)
+    out["config"] = config
+    out["schema_version"] = 2
+    return out
+
+
+def _migrate_v2(data: dict) -> dict:
+    """Migrate a v2 state dict to the v3 shape.
+
+    v3 (2026-06-26) tightened the breakout trend gate: it now applies to
+    ALL THREE breakout sleeves and requires ADX >= 35 AND rising vs the
+    prior session. Stored configs carrying the old default (30.0, or no
+    value at all) are bumped to 35.0; deliberately tuned values are
+    preserved.
+
+    Args:
+        data: Parsed v2 state file dict.
+
+    Returns:
+        A migrated copy (v3 shape).
+    """
+    out = dict(data)
+    config = dict(out.get("config", {}))
+    if config.get("breakout_adx_min", 30.0) == 30.0:
+        config["breakout_adx_min"] = 35.0
+    out["config"] = config
+    out["schema_version"] = SCHEMA_VERSION
+    return out

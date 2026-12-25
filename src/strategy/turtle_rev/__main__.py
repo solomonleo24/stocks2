@@ -3,9 +3,9 @@
 Usage::
 
     python -m src.strategy.turtle_rev --ticker SPY
-    python -m src.strategy.turtle_rev --ticker SPY --days 59 --detrend-velocity
-    python -m src.strategy.turtle_rev --ticker SPY --json
+    python -m src.strategy.turtle_rev --ticker SPY --days 59 --json
     python -m src.strategy.turtle_rev --ticker SPY --bound-mult 2.5 --osc-span 24 --json
+    python -m src.strategy.turtle_rev --ticker SPY --realistic-pricing --json
 
 Fetches 5m bars from Yahoo Finance (trailing ~60 days max), builds the
 oscillator features, runs ``run_osc_backtest`` with the v4 validated
@@ -17,6 +17,16 @@ mapped to slightly tuned oscillator knobs and passed through here —
 ``--osc-span`` (reversion speed: oscillator EMA span; smaller = faster
 reversion). Both are echoed in the ``--json`` summary so the calling
 skill can audit exactly which tuned config produced a result.
+
+Live-style pricing: ``--realistic-pricing`` upgrades the synthetic marks
+toward live trading conditions — VRP markup (RV x 1.15), bid-ask spread
+(3% 30-DTE / 9% 0-7 DTE, half-spread on entry and exit), short-DTE OTM
+put skew (+0.5 vol per unit log-moneyness, <= ~7d), and the trading-minute
+theta clock for <= 2 DTE options. Individual flags (``--vrp-mult``,
+``--vrp-add``, ``--skew-slope``, ``--spread-long``, ``--spread-short``,
+``--spread-short-dte``, ``--trading-clock-dte``) override the preset.
+Defaults reproduce the legacy optimistic path (flat RV, VRP=0, $0 spread,
+calendar tau).
 
 Advisory / backtest only — never places orders (AGENTS.md).
 """
@@ -42,10 +52,10 @@ from src.strategy.turtle_rev.features import map_adx_to_index as _map_adx_to_ind
 def _fetch_daily_adx(ticker: str, close_index: pd.DatetimeIndex) -> pd.Series | None:
     """Fetch daily OHLC and compute Wilder ADX(14), mapped onto the 5m index.
 
-    The burst sleeve is gated on real daily ADX (< 20 = range regime). The
-    backtest's close-only proxy ADX sits almost always below that gate, so
-    without this the regime filter is effectively disabled. Returns None if
-    the daily fetch fails (caller falls back to the proxy with a warning).
+    The breakout sleeve is gated on real daily ADX (>= 30 = trend). The
+    backtest's close-only proxy ADX does not track the true indicator, so
+    without this the gate is effectively unreliable. Returns None if the
+    daily fetch fails (caller falls back to the proxy with a warning).
 
     Args:
         ticker: Ticker symbol.
@@ -172,28 +182,18 @@ def main(argv: list[str] | None = None) -> int:
         "--hard-sl", type=float, default=0.50, help="Hard stop-loss fraction"
     )
     parser.add_argument(
-        "--range-dte", type=int, default=2, help="Burst option DTE"
-    )
-    parser.add_argument(
         "--breakout-dte", type=int, default=30, help="Breakout option DTE"
     )
     parser.add_argument(
-        "--adx-max", type=float, default=20.0,
-        help="Burst ADX gate (burst only when ADX < this)",
-    )
-    parser.add_argument(
-        "--breakout-adx-min", type=float, default=30.0,
-        help="Breakout ADX gate (breakout only when ADX >= this; "
-             "trend confirmation, fails closed on NaN; default 30)",
+        "--breakout-adx-min", type=float, default=35.0,
+        help="Breakout ADX gate (all three breakout sleeves: entries "
+             "only when ADX >= this AND rising vs the prior session; "
+             "trend confirmation, fails closed on NaN; default 35)",
     )
     parser.add_argument(
         "--breakout-trail", type=float, default=0.15,
         help="Breakout trailing stop below peak mark (fraction; "
              "spec −15%%; default 0.15)",
-    )
-    parser.add_argument(
-        "--burst-budget", type=float, default=2_000.0,
-        help="Burst entry budget ($)",
     )
     parser.add_argument(
         "--breakout-budget", type=float, default=5_000.0,
@@ -222,25 +222,87 @@ def main(argv: list[str] | None = None) -> int:
         help="Oscillator EMA span in 5m bars — reversion speed (smaller = "
              "faster reversion). Gamma-tuning knob (default 30)",
     )
+    # --- Live-style pricing realism (None = not set; resolved against the
+    # --realistic-pricing preset or the legacy defaults below) ------------
     parser.add_argument(
-        "--detrend-velocity", action="store_true",
-        help="Use yo.diff() for burst velocity (weaker edge, see plan §6b)",
+        "--realistic-pricing", action="store_true",
+        help="Preset: VRP markup x1.15, spread 3%% (30-DTE) / 9%% (<=7-DTE), "
+             "short-DTE OTM put skew (slope 0.5), trading-minute theta clock "
+             "for <=2 DTE. Individual flags override the preset.",
+    )
+    parser.add_argument(
+        "--vrp-mult", type=float, default=None,
+        help="Multiplicative VRP markup m_VRP (pricing vol = RV * m_VRP + "
+             "c_VRP; typical 1.10-1.25; default 1.0)",
+    )
+    parser.add_argument(
+        "--vrp-add", type=float, default=None,
+        help="Additive VRP c_VRP in vol points (decimal; default 0.0)",
+    )
+    parser.add_argument(
+        "--skew-slope", type=float, default=None,
+        help="Short-DTE OTM put skew: vol points per unit log-moneyness "
+             "inside the ~7-day window (default 0.0 = off)",
+    )
+    parser.add_argument(
+        "--spread-long", type=float, default=None,
+        help="Relative bid-ask spread for DTE > --spread-short-dte "
+             "(default 0.0; live-style ~0.02-0.04)",
+    )
+    parser.add_argument(
+        "--spread-short", type=float, default=None,
+        help="Relative bid-ask spread for DTE <= --spread-short-dte "
+             "(default 0.0; live-style ~0.08-0.10 for 0DTE/2DTE)",
+    )
+    parser.add_argument(
+        "--spread-short-dte", type=int, default=None,
+        help="DTE threshold separating short/long spreads (default 7)",
+    )
+    parser.add_argument(
+        "--trading-clock-dte", type=int, default=None,
+        help="Options with DTE <= this use the trading-minute theta clock "
+             "(tau = remaining trading min / 252*390; default 0 = off)",
     )
     parser.add_argument(
         "--json", action="store_true", help="Emit JSON summary"
     )
     args = parser.parse_args(argv)
 
+    # Resolve pricing realism knobs: explicit flag > --realistic-pricing
+    # preset > legacy default (flat RV, VRP=0, $0 spread, calendar tau).
+    PRESET = {
+        "vrp_mult": 1.15, "vrp_add": 0.0, "skew_slope": 0.5,
+        "spread_long": 0.03, "spread_short": 0.09, "spread_short_dte": 7,
+        "trading_clock_dte": 2,
+    }
+    LEGACY = {
+        "vrp_mult": 1.0, "vrp_add": 0.0, "skew_slope": 0.0,
+        "spread_long": 0.0, "spread_short": 0.0, "spread_short_dte": 7,
+        "trading_clock_dte": 0,
+    }
+    base = PRESET if args.realistic_pricing else LEGACY
+
+    def _pick(key: str, explicit) -> float | int:
+        return base[key] if explicit is None else explicit
+
+    vrp_mult = _pick("vrp_mult", args.vrp_mult)
+    vrp_add = _pick("vrp_add", args.vrp_add)
+    skew_slope = _pick("skew_slope", args.skew_slope)
+    spread_long = _pick("spread_long", args.spread_long)
+    spread_short = _pick("spread_short", args.spread_short)
+    spread_short_dte = _pick("spread_short_dte", args.spread_short_dte)
+    trading_clock_dte = _pick("trading_clock_dte", args.trading_clock_dte)
+
     close = _fetch_5m(args.ticker, args.days)
 
-    # Real daily Wilder ADX(14) for the burst regime gate; the backtest's
-    # close-only proxy sits ~always under the gate, disabling the filter.
+    # Real daily Wilder ADX(14) for the breakout trend gate; the backtest's
+    # close-only proxy does not track the true indicator.
     adx_5m = _fetch_daily_adx(args.ticker, close.index)
     adx_source = "daily_wilder14" if adx_5m is not None else "proxy_close_only"
     if adx_5m is None:
         print(
             "warning: daily ADX fetch failed — falling back to close-only "
-            "proxy ADX (burst regime gate effectively disabled)",
+            "proxy ADX (breakout trend gate unreliable)",
             file=sys.stderr,
         )
 
@@ -249,19 +311,22 @@ def main(argv: list[str] | None = None) -> int:
         adx_ov=adx_5m,
         OPT_TP=args.opt_tp,
         HARD_SL=args.hard_sl,
-        RANGE_DTE=args.range_dte,
         BREAKOUT_DTE=args.breakout_dte,
-        ADX_RANGE_MAX=args.adx_max,
         BREAKOUT_ADX_MIN=args.breakout_adx_min,
         BREAKOUT_TRAIL=args.breakout_trail,
-        BURST_BUDGET=args.burst_budget,
         BREAKOUT_BUDGET=args.breakout_budget,
         UNDERLYING_BREAKOUT_BUDGET=args.underlying_breakout_budget,
         PUT_BREAKOUT_BUDGET=args.put_breakout_budget,
         use_hedge=not args.no_hedge,
-        detrend_velocity=args.detrend_velocity,
         BOUND_MULT=args.bound_mult,
         OSC_SPAN=args.osc_span,
+        VRP=vrp_add,
+        VRP_MULT=vrp_mult,
+        SKEW_SLOPE=skew_slope,
+        SPREAD_LONG=spread_long,
+        SPREAD_SHORT=spread_short,
+        SPREAD_SHORT_DTE=int(spread_short_dte),
+        TRADING_CLOCK_MAX_DTE=int(trading_clock_dte),
     )
 
     if args.json:
@@ -279,6 +344,15 @@ def main(argv: list[str] | None = None) -> int:
             "breakout_adx_min": args.breakout_adx_min,
             "breakout_trail": args.breakout_trail,
             "adx_source": adx_source,
+            # pricing-realism knobs actually used — audit trail
+            "realistic_pricing": args.realistic_pricing,
+            "vrp_mult": vrp_mult,
+            "vrp_add": vrp_add,
+            "skew_slope": skew_slope,
+            "spread_long": spread_long,
+            "spread_short": spread_short,
+            "spread_short_dte": int(spread_short_dte),
+            "trading_clock_max_dte": int(trading_clock_dte),
         }
         print(json.dumps(summary, indent=2))
     else:

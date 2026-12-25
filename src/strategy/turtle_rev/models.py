@@ -14,7 +14,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 #: Current state-file schema version. Bump on any breaking state change
 #: and add a migration in :mod:`src.strategy.turtle_rev.store`.
-SCHEMA_VERSION = 1
+#: v2 (2026-06-26): burst sleeve removed — v1 files migrate by stripping
+#: the ``burst`` slot, the cooldowns block, and the burst config keys.
+#: v3 (2026-06-26): the breakout ADX gate applies to ALL THREE breakout
+#: sleeves and requires ADX >= 35 AND rising vs the prior session
+#: (today > yesterday); v2 files migrate by bumping a stored
+#: ``breakout_adx_min`` of 30.0 (the old default) to 35.0.
+SCHEMA_VERSION = 3
 
 
 class TurtleConfig(BaseModel):
@@ -28,25 +34,22 @@ class TurtleConfig(BaseModel):
     """
 
     # --- Oscillator model knobs (gamma-tuning pass-through) ---------------
-    bound_mult: float = 3.0
+    bound_mult: float = 3
     osc_span: int = 30
     # --- Regime / signal gates --------------------------------------------
+    # RANGE/TREND classification boundary (regime read + flip events).
     adx_range_max: float = 20.0
-    # Breakout sleeve trend-confirmation gate: entries require ADX >= this
-    # (fails closed on NaN). Mirrors the burst sleeve's ADX < adx_range_max
-    # range gate — the two sleeves are now regime-separated.
-    breakout_adx_min: float = 30.0
-    range_dte: int = 2
+    # Breakout trend-confirmation gate (ALL THREE breakout sleeves):
+    # entries require ADX >= this AND rising vs the prior session
+    # (today > yesterday). Fails closed on NaN.
+    breakout_adx_min: float = 35.0
     breakout_dte: int = 30
-    range_delta: float = 0.40
     breakout_delta: float = 0.30
     # --- Budgets (dollars per entry) ---------------------------------------
-    burst_budget: float = 2_000.0
     breakout_budget: float = 5_000.0
     underlying_breakout_budget: float = 750.0
     put_breakout_budget: float = 750.0
     # --- Risk controls ------------------------------------------------------
-    burst_cooldown: int = 12
     hedge_cap: int = 390
     opt_tp: float = 0.70
     hard_sl: float = 0.50
@@ -125,7 +128,7 @@ class SignalCandidate(BaseModel):
 
     id: str
     ticker: str
-    sleeve: str  # burst | breakout | underlying_breakout | put_breakout
+    sleeve: str  # breakout | underlying_breakout | put_breakout
     instrument: str  # option | stock
     type: str  # call | put | stock
     direction: int  # +1 up/call side, -1 down/put side
@@ -133,7 +136,7 @@ class SignalCandidate(BaseModel):
     target_delta: float | None = None
     target_dte: int
     target_expiry: str | None = None
-    expiry_rule: str | None = None  # range_2dte | nearest_ge_target | None
+    expiry_rule: str | None = None  # nearest_ge_target | None
     budget: float
     synthetic: SyntheticSpec
     signal_bar: str
@@ -155,7 +158,7 @@ class Position(BaseModel):
 
     id: str
     ticker: str
-    mode: str  # burst | breakout | underlying_breakout | put_breakout
+    mode: str  # breakout | underlying_breakout | put_breakout
     instrument: str  # option | stock
     type: str  # call | put | stock
     direction: int

@@ -1,13 +1,14 @@
-"""Turtle Mean-Reversion Hybrid — Damped-Oscillator Options Strategy.
+"""Turtle Breakout Hybrid — Displacement-Oscillator Options Strategy.
 
 Promoted from the sandbox notebook
 ``src/strategy/notebooks/turtle_rev_exploration.ipynb`` (validated
-permutation test, v4 config). This package provides:
+permutation test, v4 config; burst sleeve removed 2026-06-26). This
+package provides:
 
 - :mod:`src.strategy.turtle_rev.features` — vectorized oscillator feature
-  builder (y, v, yo, σ_yo, burst, breakout, ADX).
+  builder (y, v, yo, σ_yo, breakout, ADX).
 - :mod:`src.strategy.turtle_rev.backtest` — ``run_osc_backtest``, the
-  MOC-managed options backtester walking 5m bars with burst / breakout /
+  MOC-managed options backtester walking 5m bars with breakout /
   hedge sleeves.
 
 The notebook remains the research record; this package is the

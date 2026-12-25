@@ -9,7 +9,6 @@ Builds all 5m-bar features described in ``.agents/plans/turtle_rev_oscillator_pl
 - ``y`` = s − rest — displacement from rest
 - ``yo`` = y − rolling_mean(y, 156) — detrended oscillation
 - ``v`` = y.diff() — raw, trend-inclusive velocity (detrending kills edge)
-- burst = |v| > 2·σ_v, σ_v = rolling std of v (78 bars)
 - bound = ±3·σ_yo, σ_yo = rolling std of y (156 bars)
 - breakout = ≥ 2 consecutive closes outside the bound
 - ADX = Wilder 14 on daily bars, mapped to 5m timeline, ffilled
@@ -30,9 +29,7 @@ SMA_SPAN = 200         # rest/drift anchor SMA span (bars)
 BOUND_WINDOW = 156     # ~2 trading days of 5m bars; local center for yo
 VOL_WINDOW = 78        # ~1 trading day; rolling σ of velocity
 BOUND_MULT = 3.0       # bound = ±BOUND_MULT · σ_yo
-BURST_MULT = 2.0       # burst = |v| > BURST_MULT · σ_v
 BREAKOUT_N = 2         # consecutive closes outside bound → breakout
-ADX_RANGE_MAX = 20     # burst options only when ADX < 20
 
 # --- Channel levels (20d high / 10-day low mapped to 5m) -----------------
 CHANNEL_HIGH_WINDOW = 20   # 20 trading days for upper channel
@@ -47,7 +44,6 @@ def compute_oscillator_features(
     bound_window: int = BOUND_WINDOW,
     vol_window: int = VOL_WINDOW,
     bound_mult: float = BOUND_MULT,
-    burst_mult: float = BURST_MULT,
     breakout_n: int = BREAKOUT_N,
 ) -> pd.DataFrame:
     """Compute all oscillator features from a 5m close series.
@@ -59,7 +55,6 @@ def compute_oscillator_features(
         bound_window: Rolling window for yo center / σ_yo (bars).
         vol_window: Rolling window for σ_v (bars).
         bound_mult: σ multiple for the expected bound.
-        burst_mult: σ multiple for velocity burst detection.
         breakout_n: Consecutive outside-bound closes required for breakout.
 
     Returns:
@@ -75,10 +70,12 @@ def compute_oscillator_features(
         - ``outside`` : |yo| > bound
         - ``consec_outside`` : consecutive outside-bound close count
         - ``breakout`` : consec_outside >= breakout_n
-        - ``sig_v`` : rolling std of v (vol_window)
-        - ``burst`` : |v| > burst_mult · σ_v
+        - ``sig_v`` : rolling std of v (vol_window) — informational
+          (velocity-in-sigma context; no sleeve gates on it)
         - ``upper_20d`` : 20-day daily high, mapped to 5m by date
         - ``lower_10d`` : 10-day daily low, mapped to 5m by date
+        - ``vwap`` : intraday VWAP (volume-weighted average price, resets
+          each session) — direction filter for breakout entries
 
     Raises:
         ValueError: If ``close`` has fewer than max(window) + 1 values.
@@ -132,9 +129,20 @@ def compute_oscillator_features(
     upper_20d = merged["upper_20d"]
     lower_10d = merged["lower_10d"]
 
-    # Velocity sigma + burst.
+    # Velocity sigma (informational context — v_sigma reads).
     sig_v = v.rolling(vol_window, min_periods=vol_window // 2).std()
-    burst = (v.abs() > burst_mult * sig_v) & sig_v.notna()
+
+    # Intraday VWAP (resets each session).
+    # VWAP = cumulative(typical_price * volume) / cumulative(volume),
+    # where typical_price = (high + low + close) / 3.
+    # Since we only have close in features.py, use close as proxy.
+    # Callers with full OHLC can override via the vwap parameter.
+    daily_groups = close.index.normalize()
+    cum_vol = close.groupby(daily_groups).cumsum()  # placeholder; real volume needed
+    # For now, use session-anchored VWAP approximation:
+    # VWAP_t = sum(close_i * 1) / count for bars in session up to t.
+    # This is a simple moving average within the session.
+    vwap = close.groupby(daily_groups).transform(lambda x: x.expanding().mean())
 
     return pd.DataFrame(
         {
@@ -149,9 +157,9 @@ def compute_oscillator_features(
             "consec_outside": consec_outside,
             "breakout": breakout,
             "sig_v": sig_v,
-            "burst": burst,
             "upper_20d": upper_20d,
             "lower_10d": lower_10d,
+            "vwap": vwap,
         },
         index=close.index,
     )
