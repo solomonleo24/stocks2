@@ -32,6 +32,7 @@ import pandas as pd
 import yfinance as yf
 
 from src.strategy.turtle.indicators import wilder_atr
+from src.strategy.turtle_rev.features import compute_adx, map_adx_to_index
 
 
 def wilder_atr_series(
@@ -72,7 +73,7 @@ class SwingConfig:
     """Configuration for the swing trading backtester.
 
     Args:
-        interval: Bar interval (default: "1h").
+        interval: Bar interval (default: "30m"). Options: "30m", "1h".
         days: Trailing calendar days of data to fetch.
         equity: Starting equity for position sizing.
         risk_pct: Fraction of equity risked per unit (default: 0.01 = 1%).
@@ -88,7 +89,7 @@ class SwingConfig:
         adx_threshold: ADX threshold for trend confirmation (default: 35.0).
     """
 
-    interval: str = "1h"
+    interval: str = "30m"
     days: int = 365
     equity: float = 100_000.0
     risk_pct: float = 0.01
@@ -101,7 +102,7 @@ class SwingConfig:
     breakout_n: int = 2
     velocity_threshold: float = 0.0  # 0.0 = off, otherwise |v| > threshold * sigma_v
     use_adx_gate: bool = True
-    adx_threshold: float = 35.0
+    adx_threshold: float = 25.0  # Relaxed from 35 to 25
 
 
 @dataclass
@@ -135,12 +136,13 @@ class SwingPosition:
         return (self.peak_price / self.entry_price - 1.0) * 100.0
 
 
-def fetch_hourly_data(ticker: str, days: int) -> pd.DataFrame:
-    """Fetch hourly OHLCV data from Yahoo Finance.
+def fetch_hourly_data(ticker: str, days: int, interval: str = "30m") -> pd.DataFrame:
+    """Fetch intraday OHLCV data from Yahoo Finance.
 
     Args:
         ticker: Ticker symbol.
         days: Number of trailing calendar days.
+        interval: Bar interval ("30m" or "1h").
 
     Returns:
         DataFrame with Open, High, Low, Close, Volume columns.
@@ -152,7 +154,7 @@ def fetch_hourly_data(ticker: str, days: int) -> pd.DataFrame:
         ticker,
         start=start,
         end=end,
-        interval="1h",
+        interval=interval,
         auto_adjust=True,
         progress=False,
         prepost=False,
@@ -164,15 +166,49 @@ def fetch_hourly_data(ticker: str, days: int) -> pd.DataFrame:
     raw = raw.dropna(subset=["Close"])
     if raw.empty:
         raise RuntimeError(
-            f"no {ticker} hourly bars returned for {days} days"
+            f"no {ticker} {interval} bars returned for {days} days"
         )
 
     print(
-        f"{ticker} 1h: {len(raw)} bars  {raw.index[0]} -> {raw.index[-1]}",
+        f"{ticker} {interval}: {len(raw)} bars  {raw.index[0]} -> {raw.index[-1]}",
         file=None,  # stderr
     )
 
     return raw.sort_index()
+
+
+def fetch_daily_adx(ticker: str, close_index: pd.DatetimeIndex) -> pd.Series | None:
+    """Fetch daily OHLC and compute Wilder ADX(14), mapped onto the intraday index.
+
+    Args:
+        ticker: Ticker symbol.
+        close_index: Intraday close index to align the mapped ADX to.
+
+    Returns:
+        ADX series aligned to ``close_index``, or None on fetch failure.
+    """
+    end = pd.Timestamp.now(tz="America/New_York")
+    start = end - pd.Timedelta(days=400)  # Warm-up margin for Wilder(14)
+
+    d = yf.download(
+        ticker,
+        start=start,
+        end=end,
+        interval="1d",
+        auto_adjust=True,
+        progress=False,
+        prepost=False,
+    )
+
+    if isinstance(d.columns, pd.MultiIndex):
+        d.columns = d.columns.get_level_values(0)
+
+    d = d.dropna(subset=["High", "Low", "Close"])
+    if d.empty:
+        return None
+
+    adx = compute_adx(d["High"], d["Low"], d["Close"], period=14)
+    return map_adx_to_index(adx, close_index)
 
 
 def compute_features_1h(
@@ -264,12 +300,14 @@ def compute_atr_trail_stop(
 def run_swing_backtest(
     data: pd.DataFrame,
     config: SwingConfig,
+    adx_series: pd.Series | None = None,
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Run the swing trading backtest.
 
     Args:
         data: OHLCV data with DatetimeIndex.
         config: Swing configuration.
+        adx_series: Optional pre-computed ADX series (will fetch if None and gate enabled).
 
     Returns:
         (trades_df, equity_series) — trade ledger and equity curve.
@@ -353,12 +391,14 @@ def run_swing_backtest(
         # Check for entry signal (oscillator breakout)
         if current_position is None:
             breakout = bool(feats["breakout"].iloc[i])
-            adx_value = None  # TODO: compute ADX if needed
 
             # ADX gate (if enabled)
             adx_ok = True
-            if config.use_adx_gate and adx_value is not None:
-                adx_ok = adx_value >= config.adx_threshold
+            if config.use_adx_gate and adx_series is not None:
+                adx_value = adx_series.iloc[i] if i < len(adx_series) else None
+                if adx_value is not None and not math.isnan(adx_value):
+                    adx_ok = adx_value >= config.adx_threshold
+                # If ADX is NaN, fail open (allow entry)
 
             # Velocity threshold gate (if enabled)
             velocity_ok = True

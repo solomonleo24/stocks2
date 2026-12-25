@@ -24,6 +24,7 @@ import pandas as pd
 from src.strategy.turtle_rev.backtest_swing import (
     SwingConfig,
     fetch_hourly_data,
+    fetch_daily_adx,
     run_swing_backtest,
     print_summary,
 )
@@ -39,10 +40,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Ticker symbol (default: SPY)",
     )
     parser.add_argument(
+        "--interval",
+        choices=["30m", "1h"],
+        default="30m",
+        help="Bar interval: '30m' (default, ~60 days history) or '1h' (~730 days history)",
+    )
+    parser.add_argument(
         "--days",
         type=int,
-        default=365,
-        help="Trailing calendar days of data (default: 365; Yahoo caps at ~730 for 1h)",
+        default=60,
+        help="Trailing calendar days of data (default: 60 for 30m; Yahoo caps at ~60 for 30m, ~730 for 1h)",
     )
     parser.add_argument(
         "--equity",
@@ -127,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Build configuration
     config = SwingConfig(
-        interval="1h",
+        interval=args.interval,
         days=args.days,
         equity=args.equity,
         risk_pct=args.risk_pct,
@@ -145,13 +152,25 @@ def main(argv: list[str] | None = None) -> int:
 
     # Fetch data
     try:
-        data = fetch_hourly_data(args.ticker, config.days)
+        data = fetch_hourly_data(args.ticker, config.days, config.interval)
     except Exception as e:
         print(f"Error fetching data: {e}", file=sys.stderr)
         return 1
 
+    # Fetch daily ADX for trend gate
+    adx_series = None
+    if config.use_adx_gate:
+        try:
+            adx_series = fetch_daily_adx(args.ticker, data.index)
+            if adx_series is None:
+                print("Warning: daily ADX fetch failed — ADX gate disabled", file=sys.stderr)
+                config.use_adx_gate = False
+        except Exception as e:
+            print(f"Warning: ADX fetch failed ({e}) — ADX gate disabled", file=sys.stderr)
+            config.use_adx_gate = False
+
     # Run backtest
-    trades_df, equity_series = run_swing_backtest(data, config)
+    trades_df, equity_series = run_swing_backtest(data, config, adx_series=adx_series)
 
     # Output results
     if args.json:
