@@ -2,10 +2,9 @@
 
 Reads passers from screened_universe when --tickers is omitted, builds
 one PromotionManifest per ticker, and runs the orchestrator.
-Dry-run (review only) unless --execute. No BrokerClient is available
-from plain Python (RH is MCP), so without --client-module the CLI
-reports manifests and exits — wire an MCP adapter via
---client-module dotted.path:factory.
+Dry-run (review only) unless --execute. Without --client-module the
+CLI reports manifests and exits; wire the MCP adapter via
+--client-module src.sandbox.promotion.broker_adapter:create_broker_client.
 """
 
 from __future__ import annotations
@@ -71,11 +70,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     mod_name, _, factory = args.client_module.partition(":")
     client = getattr(importlib.import_module(mod_name), factory)()
-    store = PromotionStore(args.store)
-    orch = PromotionOrchestrator(client, store, account_number=args.account, execute=args.execute)
-    for symbol, results in orch.promote_all(manifests).items():
-        for r in results:
-            print(f"{symbol} {r.state} ref_id={r.ref_id} approval={r.approval_id} order={r.order_id} {r.detail}")
+    try:
+        store = PromotionStore(args.store)
+        orch = PromotionOrchestrator(client, store, account_number=args.account, execute=args.execute)
+        for symbol, results in orch.promote_all(manifests).items():
+            for r in results:
+                print(f"{symbol} {r.state} ref_id={r.ref_id} approval={r.approval_id} order={r.order_id} {r.detail}")
+    finally:
+        close = getattr(client, "close", None)
+        if callable(close):
+            close()
     return 0
 
 
