@@ -186,3 +186,39 @@ parity, and verify `etf_regime` equity-sleeve tests still pass.
 - No hardcoded keys; yfinance is unauthenticated.
 - `data/sandbox_cache/` git-ignored (already under `data/`).
 - Tests under `src/sandbox/tests/`, runnable via `pytest`.
+## Migration status: etf-regime-unified → Drift (2026, branch `options-sandbox`)
+
+`DriftRevEngine` (`src/sandbox/strategies/drift_rev.py`, CLI
+`--strategy drift`) is the etf-regime-unified strategy migrated onto the
+sandbox. Four sleeves gated by the 5y log-regression z-score: core hold,
+regime-banded PCS (−1.5σ/−2.0σ normal, −2.0σ/−2.5σ tier-1, paused in
+extreme), deep-ITM LEAPS (z ≤ −1.0 + re-entry + IV/RV + IV-rank gates,
+ATR sizing), dip-cash staging. Run: `python -m src.sandbox.run --symbol SPY
+--start ... --end ... --strategy drift` (5y warmup is automatic).
+
+Ported with tests: `indicators/regime.py` (parity vs legacy `RegimeEngine`
+to the decimal), `indicators/atr.py` (ATR/IBS), builders `strike_by_band`,
+`spread_from_bands`, `atr_contracts`. 87 sandbox tests pass.
+
+Issues the migration surfaced and fixed along the way:
+
+1. **PCS OTM-only rule was inverted** — it paused the sleeve exactly when
+   it should fire (calm bull markets have bands below spot → OTM puts).
+2. **Per-tag P&L split across entry/exit tags** — liquidation now
+   attributes to the opening tag (`Portfolio.dominant_tag`), and
+   lifecycle orders (roll/close) reuse the entry tag in pcs/pmcc/drift,
+   so each tag is one true round trip.
+3. **`.gitignore` `data/` rule silently untracked `src/sandbox/data/`** —
+   the whole data layer was missing from the first sandbox commit; the
+   rule is now root-anchored (`/data/`).
+4. **Cache coverage** — a cached frame that doesn't span the requested
+   window (e.g. a longer warmup) now re-downloads instead of no-oping.
+5. **PCS credit estimate** uses achievable bid/ask, not mids, so the
+   take-profit comparison is apples-to-apples for deep-OTM spreads.
+
+Synthetic-pricing caveats are documented in the strategy docstring: IV
+filters prove gate logic only (no real IV history), IV rank is an RV30
+percentile proxy, and deep-OTM PCS friction (~$6-7/contract lifecycle)
+is an artifact of the spread floor — PCS sleeve P&L in synthetic runs is
+a logic check, not an edge estimate. Live trigger tables stay RH-driven;
+multi-ticker orchestration and news/valuation stay with the skill.
