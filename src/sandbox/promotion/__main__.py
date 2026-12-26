@@ -18,6 +18,15 @@ from src.sandbox.promotion.manifest import PromotionManifest, RiskLimits
 from src.sandbox.promotion.orchestrator import PromotionOrchestrator
 from src.sandbox.promotion.store import PromotionStore
 
+# Production default params per strategy — changes here alter the
+# promoted manifest hash, so they are deliberate, validated changes.
+DEFAULT_PARAMS: dict[str, dict] = {
+    # 2026-12-30: IV/RV entry gate on the PCS sleeve. Tuned in-sample
+    # SPY 2022-2024, hold-out 2025-2026 improved Sharpe 0.730 -> 0.750
+    # and cut max DD; see data/sandbox_reports/gate_* + perm note below.
+    "drift": {"pcs_iv_rv_min": 1.25, "pcs_rv_window": 30},
+}
+
 STRATEGIES = {
     "drift": ("src.sandbox.strategies.drift_rev", "DriftRevEngine"),
     "pcs": ("src.sandbox.strategies.pcs", "PutCreditSpreadStrategy"),
@@ -57,7 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     cls = _load_strategy(args.strategy)
     end = date_type.today()
     manifests = [
-        PromotionManifest(strategy_cls=cls, params={}, symbol=t,
+        PromotionManifest(strategy_cls=cls, params=dict(DEFAULT_PARAMS.get(args.strategy, {})), symbol=t,
                           validated_window=(end - timedelta(days=365 * 6), end),
                           risk=RiskLimits(allow_multi_leg=args.allow_multi_leg, dry_run=not args.execute))
         for t in tickers

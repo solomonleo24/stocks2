@@ -95,6 +95,8 @@ def main(argv: list[str] | None = None) -> int:
         help="Years of pre-start bars (defaults to 5 for drift, else 1)",
     )
     parser.add_argument("--sweep", default=None, help="JSON param grid; runs tune/hold-out sweep")
+    parser.add_argument("--permutations", type=int, default=0, help="Run baseline + N shuffled-return permutation walks (seeded)")
+    parser.add_argument("--seed", type=int, default=42, help="Permutation RNG seed")
     parser.add_argument("--out-dir", default="data/sandbox_reports")
     args = parser.parse_args(argv)
     if args.warmup_years is None:
@@ -119,6 +121,24 @@ def main(argv: list[str] | None = None) -> int:
         )
         print(json.dumps({"best_params": result.best_params, "best_metric": result.best_metric}, indent=2))
         print(f"wrote {out_dir / (args.symbol + '_' + args.strategy + '_sweep.json')}")
+        return 0
+
+    if args.permutations > 0:
+        from src.sandbox.analysis.permutation import run_permutation_test
+
+        perm = run_permutation_test(
+            strategy_factory=lambda p: strategy_cls({**params, **p}),
+            config_factory=lambda s, e: _config(args, s, e),
+            start=args.start,
+            end=args.end,
+            n=args.permutations,
+            seed=args.seed,
+        )
+        out_dir.mkdir(parents=True, exist_ok=True)
+        perm_path = out_dir / f"{args.symbol}_{args.strategy}_permutation.json"
+        perm_path.write_text(json.dumps(perm.to_dict(), indent=2, default=str))
+        print(json.dumps({"baseline": perm.baseline.to_dict(), "p_value": perm.p_value, "n": perm.n, "rank_by": perm.rank_by}, indent=2))
+        print(f"wrote {perm_path}")
         return 0
 
     config = _config(args, args.start, args.end)

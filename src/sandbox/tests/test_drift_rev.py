@@ -98,6 +98,33 @@ def test_pcs_otm_only_rule_pauses_in_dislocation() -> None:
     assert not any(e.breached for e in result.margin_events)
 
 
+def test_pcs_iv_rv_gate_blocks_entries() -> None:
+    """With pcs_iv_rv_min set impossibly high, no new spreads open."""
+    days, prices = _regime_path()
+    end = date.fromisoformat(days[-1])
+
+    ungated = _run(
+        DriftRevEngine({"core_fraction": 0.4}),
+        _market_from(days, prices, window_start_idx=1260),
+        end,
+    )
+    gated = _run(
+        DriftRevEngine({"core_fraction": 0.4, "pcs_iv_rv_min": 99.0}),
+        _market_from(days, prices, window_start_idx=1260),
+        end,
+    )
+
+    def pcs_tags(result):
+        return [o.tag for _, o in result.order_log if o.tag.startswith("drift-pcs-")]
+
+    # Sanity: the ungated baseline actually trades the sleeve.
+    assert pcs_tags(ungated), "expected some PCS entries on this path"
+    assert not pcs_tags(gated)
+    # Core still fires with the gate on.
+    assert any(o.tag == "drift-core" for _, o in gated.order_log)
+    assert not any(e.breached for e in gated.margin_events)
+
+
 def test_cooldown_blocks_same_bar_reentry() -> None:
     """Cooldown counter decrements and blocks entries."""
     strategy = DriftRevEngine({"cooldown_bars": 3})

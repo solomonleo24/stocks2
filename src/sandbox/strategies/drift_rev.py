@@ -82,6 +82,11 @@ class DriftRevEngine(Strategy):
         pcs_min_dte / pcs_max_dte: PCS DTE window (default 30/45).
         pcs_roll_dte: Roll PCS at or below this DTE (default 21).
         pcs_tp_credit: Close PCS when buyback ≤ this × credit (default 0.5).
+        pcs_iv_rv_min: Only open NEW spreads when short-leg IV / RV ≥
+            this (default 0 = gate off). Open positions are still
+            managed regardless of the gate.
+        pcs_rv_window: Lookback (days) for the RV used in the IV/RV
+            gate (default 30).
         leaps_enabled: Master switch for the LEAPS sleeve (default True;
             TSLA-style names pass False).
         leaps_z_max: Enter LEAPS when z ≤ this (default -1.0).
@@ -103,6 +108,8 @@ class DriftRevEngine(Strategy):
         self.pcs_max_dte: int = self.params.get("pcs_max_dte", 45)
         self.pcs_roll_dte: int = self.params.get("pcs_roll_dte", 21)
         self.pcs_tp_credit: float = self.params.get("pcs_tp_credit", 0.5)
+        self.pcs_iv_rv_min: float = self.params.get("pcs_iv_rv_min", 0.0)
+        self.pcs_rv_window: int = self.params.get("pcs_rv_window", 30)
         self.leaps_enabled: bool = self.params.get("leaps_enabled", True)
         self.leaps_z_max: float = self.params.get("leaps_z_max", -1.0)
         self.leaps_delta: float = self.params.get("leaps_delta", 0.80)
@@ -223,6 +230,13 @@ class DriftRevEngine(Strategy):
         if order is None:
             return []
         short_leg, long_leg = order.legs
+        # IV/RV entry gate: only sell premium when implied vol is rich
+        # relative to recent realized vol. Existing spreads keep being
+        # managed; only new entries are gated.
+        if self.pcs_iv_rv_min > 0:
+            rv = ctx.realized_vol(self.pcs_rv_window)
+            if rv <= 0 or ctx.quote(short_leg.instrument).iv / rv < self.pcs_iv_rv_min:
+                return []
         # Achievable-price credit: sells fill at bid, buys at ask. Using
         # mids here would overstate the credit for deep-OTM spreads
         # (where the spread floor dominates) and bias the take-profit

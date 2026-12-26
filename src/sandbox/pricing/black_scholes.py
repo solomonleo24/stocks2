@@ -1,7 +1,7 @@
 """Black-Scholes pricing and Greeks for European vanilla options.
 
-Ported from ``src/backtest/bs.py`` (which stays for the legacy ETF-regime
-planner) and extended with a combined Greeks function. European BS with a
+Ported from the deleted ``src/backtest/bs.py`` and extended with a
+combined Greeks function. European BS with a
 continuous dividend yield ``q`` from trailing dividends only; the chain
 layer applies an intrinsic-value floor for the American-exercise gap.
 """
