@@ -96,17 +96,17 @@ is the orchestrator and makes the final decisions. See the
 candidate list to `screened_universe`.
 2. **Verdict** — `python -m src.agents.verdict --tickers X Y Z` writes a
 markdown report to `src/agents/verdict/reports/`.
-3. **Trade** — for INVEST tickers only, plan entries/exits with the
-walk-forward backtest engine (`src/backtest/engine.py::run_backtest`)
-and the validation harness (`src/validation/`); build new signal
-strategies per the `strategy-creator` skill.
-   For the oscillator breakout system (turtle_rev: breakout sleeves,
-   ADX regime gates; the old mean-reversion burst sleeve was removed
-   2026-06-26) and its background
-   watchdog, see the `osc-breakout` skill; for the legacy classic
-   Donchian read on screen passers (20/10 breakout, System-1 filter,
-   ATR sizing, 2N stops — long-only, advisory):
-   `python -m src.strategy.turtle --tickers <passers>`.
+3. **Trade** — for INVEST tickers only, validate strategies in the
+   options sandbox (`src/sandbox/`) and promote via the sandbox
+   promotion bridge: `python -m src.sandbox.promote --tickers X Y
+   --strategy drift [--execute]` (dry-run/review-only by default;
+   single-leg only until the account reaches option_level_3).
+   Build new sandbox strategies per the `strategy-creator` skill.
+   (The walk-forward engine `src/backtest/`, `src/validation/`, the
+   legacy `etf_regime` planner and the classic turtle strategy were
+   deleted 2026-12-25.) For the oscillator breakout system
+   (turtle_rev: breakout sleeves, ADX regime gates) and its background
+   watchdog, see the `osc-breakout` skill.
 4. **Intraday** — explore with the CLIs: `python -m src.ingest quote`,
    `python -m src.finnhub_news.cli_news`, `python -m src.finnhub_news.cli_metrics`,
    `python -m src.ingest fundamentals` (10-Ks). The `osc-breakout`
@@ -127,14 +127,12 @@ python -m src.finnhub_news.cli_news <tickers> --days 1 --market
 ```
 
 Plus Robinhood MCP context: `get_earnings_calendar` (7d, high market cap)
-for report risk. For the ETF program, each check-in also runs the regime
-CLI (`python -m src.strategy.etf_regime --tickers SPY,QQQ,SPYM`), compares
-`state.json` runs for regime flips, and cross-checks proposals against
-live chains — see the `etf-regime` skill. **All option pricing presented
+for report risk. For the ETF program, each check-in runs the sandbox
+promotion CLI (`python -m src.sandbox.promote --tickers SPY,QQQ,SPYM
+--strategy drift`, dry-run) and cross-checks proposals against live
+chains — see the `etf-regime` skill. **All option pricing presented
 to the human (credits, marks, IV, deltas, POP) must come from live
 Robinhood chain quotes via MCP — never the CLI's synthetic BS numbers.**
-Advisory only: no trade executes without explicit per-trade approval
-(Agent Rules).
 
 ## Development Workflow
 
@@ -154,11 +152,12 @@ Advisory only: no trade executes without explicit per-trade approval
 - Propose trading strategies with reasoning
 
 ### What I should NOT do:
-- Execute trades without the human's explicit per-trade approval (no
-  auto-trading). The Robinhood MCP is connected for reads/analysis; the
-  `place_*` order tools run only after an explicit in-session approval of
-  that specific order — and the broker enforces a second gate in-app
-  (`human_must_approve_trades=true`).
+- Place orders without the RH in-app approval gate being on. The
+  broker (`human_must_approve_trades=true`) is the sole approval gate:
+  `place_*` under it returns an approval request, not a fill. The
+  promotion Executor fails closed if `get_trade_approval_setting`
+  reads false or the account is not `agentic_allowed`, and is
+  dry-run (review-only) unless `--execute` is passed.
 - Modify data in `data/` directly — use ingestion pipelines
 - Hardcode API keys or credentials
 - Commit `data/` directory (git-ignored)

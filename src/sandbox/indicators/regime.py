@@ -1,7 +1,7 @@
 """Regime engine: log-price regression channel + regime classifier.
 
-Ported from ``src/strategy/etf_regime/regime.py`` (which stays for the
-legacy CLI) so sandbox strategies can use it under the dependency rule.
+Ported from the deleted ``src/strategy/etf_regime/regime.py`` so
+sandbox strategies can use it under the dependency rule.
 The math is identical: OLS on ``log(close)`` over a calendar window,
 sigma = sample std (ddof=1) of log residuals, bands in price space via
 ``exp(line + k·sigma)``.

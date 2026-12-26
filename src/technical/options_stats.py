@@ -7,8 +7,7 @@ spot, ATM implied volatility, a ~30-DTE implied volatility read, and the
 per-expiration chain frames for strike selection.
 
 Advisory-grade only — no pricing model lives here; Black-Scholes lives
-in :mod:`src.backtest.bs` so both the planner and the backtester share
-one implementation.
+in :mod:`src.sandbox.pricing.black_scholes`.
 """
 
 from __future__ import annotations

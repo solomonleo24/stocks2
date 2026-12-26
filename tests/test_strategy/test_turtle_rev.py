@@ -382,7 +382,7 @@ def test_solve_delta_strike_matches_target_both_types():
     solve ran to the spot*1.5 bound (deep-ITM, |delta|=1) and its premium
     blew past the budget -> contracts=0 -> downside entries silently skipped.
     """
-    from src.backtest.bs import bs_delta
+    from src.sandbox.pricing.black_scholes import bs_delta
     from src.strategy.turtle_rev.backtest import solve_delta_strike
 
     for spot in (100.0, 342.13, 600.0):

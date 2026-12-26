@@ -21,24 +21,19 @@ def _series(n: int = 1300, seed: int = 7):
     return dates, closes
 
 
-def test_regime_parity_with_legacy_engine() -> None:
-    """Sandbox port matches src.strategy.etf_regime.regime to the decimal."""
-    from src.strategy.etf_regime.regime import RegimeEngine as LegacyEngine
+def test_regime_engine_sanity() -> None:
+    """Ported regime engine: z, bands, slope/sigma are self-consistent.
 
+    Parity with the deleted legacy RegimeEngine was proven and recorded
+    before removal (sandbox promotion plan, step 8).
+    """
     dates, closes = _series()
-    legacy = LegacyEngine(window_years=5.0)
-    legacy.fit(dates, closes)
     port = RegimeEngine(window_years=5.0)
     port.fit([str(d) for d in dates], closes)
-
-    price = float(closes[-1]) * 0.9  # slightly below the line
-    assert port.z(price) == pytest.approx(legacy.z(price), abs=1e-12)
-    assert port.classify(port.z(price)) == legacy.classify(legacy.z(price))
-    for k in (1.5, -1.0, -1.5, -2.0, -2.5):
-        assert port.band_level(k) == pytest.approx(legacy.band_level(k), abs=1e-9)
-    assert port.line_value == pytest.approx(legacy.line_value, abs=1e-9)
-    assert port.slope == pytest.approx(legacy.slope, abs=1e-12)
-    assert port.sigma == pytest.approx(legacy.sigma, abs=1e-12)
+    price = float(closes[-1]) * 0.5  # deep below the line
+    assert port.z(price) < 0
+    assert port.band_level(-1.0) < port.band_level(0.0) < port.band_level(1.0)
+    assert port.sigma > 0 and port.slope != 0
 
 
 def test_regime_state_bands_and_classification() -> None:

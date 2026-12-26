@@ -38,7 +38,7 @@ import yfinance as yf
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from src.strategy.turtle.indicators import wilder_atr
+from src.sandbox.indicators.atr import wilder_atr
 from src.strategy.turtle_rev.features import compute_adx
 
 

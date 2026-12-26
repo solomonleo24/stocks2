@@ -27,7 +27,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from src.strategy.turtle import rvol_gate, rv_floor
+from src.strategy.turtle_rev import rvol_gate, rv_floor
 
 #: Default watchlist location (hand-editable — keep it plain JSON).
 DEFAULT_WATCHLIST_PATH = Path("data/turtle_rev/watchlist.json")

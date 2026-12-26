@@ -1,6 +1,6 @@
 ---
 name: strategy-creator
-description: Create a new signal strategy compatible with the walk-forward backtest engine and validation flow. Use this skill to implement new strategies in src/signals/, write their tests, and run the backtest / permutation-test steps.
+description: Create a new signal strategy compatible with the options sandbox. Use this skill to implement new strategies in src/sandbox/strategies/, write their tests, and run the sandbox backtest. (The walk-forward engine src/backtest and src/validation were deleted 2026-12-25.)
 ---
 
 # Strategy-Creator Skill — New Signal Strategies
@@ -108,8 +108,6 @@ The harness lives in `src/backtest/` (engine) and `src/validation/`
 **Observed backtest** on any era of daily bars:
 
 ```python
-from src.backtest.data import load_raw, to_ohlcv_frame
-from src.backtest.engine import run_backtest
 
 raw = load_raw("AAPL")
 frame = to_ohlcv_frame(raw)
@@ -130,7 +128,6 @@ the close fills at the close.
 (picklable; runs in a `ProcessPoolExecutor`):
 
 ```python
-from src.validation.permutation import (
     StrategySpec, run_observed, run_null_batch, aggregate_null,
     permutation_pvalue, trade_metrics,
 )

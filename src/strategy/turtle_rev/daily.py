@@ -36,7 +36,7 @@ from datetime import UTC, date, datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from src.backtest.bs import bs_price
+from src.sandbox.pricing.black_scholes import bs_price
 from src.strategy.turtle_rev.backtest import (
     BARS_PER_DAY,
     TRADING_DAYS_PER_YEAR,

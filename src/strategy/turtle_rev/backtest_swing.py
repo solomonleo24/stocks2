@@ -31,7 +31,7 @@ import numpy as np
 import pandas as pd
 import yfinance as yf
 
-from src.strategy.turtle.indicators import wilder_atr
+from src.sandbox.indicators.atr import wilder_atr
 from src.strategy.turtle_rev.features import compute_adx, map_adx_to_index
 
 

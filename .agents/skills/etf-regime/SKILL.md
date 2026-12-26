@@ -46,7 +46,7 @@ Spreads never assign — no band-strike share accumulation.
 ### 1. Run the regime CLI
 
 ```bash
-.venv/bin/python -m src.strategy.etf_regime --tickers SPY
+.venv/bin/python -m src.sandbox.promote --tickers SPY --strategy drift  # dry-run by default; --execute places
 ```
 
 The command:
@@ -177,9 +177,7 @@ assignment into core shares, CC call-aways, LEAPS stops/time stops/
 diagonalize-at-0σ, T-bill carry), **not** real IV dynamics.
 
 ```python
-from src.backtest.options_backtest import run_options_backtest
-from src.backtest.data import to_ohlcv_frame  # or build the frame directly
-from src.strategy.etf_regime.planner import RegimeConfig
+from src.sandbox.promotion.manifest import PromotionManifest, RiskLimits
 
 result = run_options_backtest(frame, config=RegimeConfig(vrp=0.03),
                               ticker="SPY", cash=1_000_000)
@@ -213,8 +211,7 @@ equity engine and the step1–step4 validation flow (see the
 `strategy-creator` skill):
 
 ```python
-from src.backtest.engine import run_backtest
-from src.strategy.etf_regime.strategy import EtfRegimeStrategy
+from src.sandbox.strategies.drift_rev import DriftRevEngine
 
 result = run_backtest(EtfRegimeStrategy(window_years=5), frame,
                       ticker="SPY", cash=100_000)
@@ -227,7 +224,7 @@ permutation results is a separate cycle (`strategy_validation_plan.md`).
 
 ## Tunables
 
-All knobs live in `RegimeConfig` (`src/strategy/etf_regime/planner.py`) as
+All knobs live in the sandbox strategy params + `RiskLimits` (`src/sandbox/promotion/manifest.py`); validation runs in the sandbox (`src/sandbox/`), promotion via `python -m src.sandbox.promote` as
 picklable defaults — window/regime z's, spread delta+DTE windows per regime,
 `pcs_width_sigma` (long leg = short band − width, default 0.5), TP fraction
 (on net credit), roll DTE, CC delta band + share fraction, LEAPS delta/tenor/

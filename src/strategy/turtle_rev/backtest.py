@@ -47,7 +47,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from src.backtest.bs import bs_price, bs_delta
+from src.sandbox.pricing.black_scholes import bs_price, bs_delta
 from src.strategy.turtle_rev.features import compute_oscillator_features
 
 #: Trading days per year (annualization).

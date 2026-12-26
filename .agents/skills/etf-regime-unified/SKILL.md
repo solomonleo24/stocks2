@@ -137,7 +137,7 @@ raw = yf.download("NVDA", start="2019-01-01", interval="1d", auto_adjust=True, p
 Use the production `RegimeEngine`:
 
 ```python
-from src.strategy.etf_regime.regime import RegimeEngine
+from src.sandbox.indicators.regime import RegimeEngine
 import numpy as np
 
 engine = RegimeEngine(window_years=5.0)

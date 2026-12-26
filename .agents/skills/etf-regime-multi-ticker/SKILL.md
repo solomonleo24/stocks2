@@ -72,7 +72,7 @@ raw = yf.download("NVDA", start="2016-01-01", interval="1d", auto_adjust=True, p
 Use the production `RegimeEngine` (same as single-ticker workflow):
 
 ```python
-from src.strategy.etf_regime.regime import RegimeEngine
+from src.sandbox.indicators.regime import RegimeEngine
 
 engine = RegimeEngine(window_years=5.0)  # +1.5 / -1.0 / -2.0 thresholds
 
@@ -473,7 +473,7 @@ Need news?
 #!/usr/bin/env python3
 """Multi-ticker regime analysis with RH primary data source."""
 
-from src.strategy.etf_regime.regime import RegimeEngine
+from src.sandbox.indicators.regime import RegimeEngine
 import pandas as pd
 import numpy as np
 
