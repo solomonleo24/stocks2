@@ -45,6 +45,9 @@ class PmccStrategy(Strategy):
         self.contracts: int = self.params.get("contracts", 1)
         self._short: Option | None = None
         self._long: Option | None = None
+        # Lifecycle tag: entry, rolls, and the final close all share it
+        # so per-tag P&L is one round trip across the position's life.
+        self._entry_tag: str | None = None
 
     # ------------------------------------------------------------------
     def on_bar(self, ctx: Any) -> list[Order]:
@@ -68,7 +71,7 @@ class PmccStrategy(Strategy):
                     orders.append(
                         Order(
                             legs=(Leg(self._long, -self.contracts),),
-                            tag=f"pmcc-closelong-{ctx.date.isoformat()}",
+                            tag=self._entry_tag or "pmcc-closelong",
                         )
                     )
                 return orders
@@ -100,6 +103,9 @@ class PmccStrategy(Strategy):
             self._short = None
         if self._long is not None and ctx.portfolio.position(self._long) <= 0:
             self._long = None
+        # Position fully closed → clear the lifecycle tag for the next entry.
+        if self._long is None and self._short is None:
+            self._entry_tag = None
 
     def _entry_order(self, ctx: Any) -> Order | None:
         """Emit the LEAPS + short call entry."""
@@ -119,6 +125,7 @@ class PmccStrategy(Strategy):
             return None
         self._long = order.legs[0].instrument
         self._short = order.legs[1].instrument
+        self._entry_tag = order.tag
         return order
 
     def _new_short_order(self, ctx: Any) -> Order | None:
@@ -140,7 +147,7 @@ class PmccStrategy(Strategy):
         self._short = short_opt
         return Order(
             legs=(Leg(short_opt, -self.contracts),),
-            tag=f"pmcc-rollsell-{ctx.date.isoformat()}",
+            tag=self._entry_tag or "pmcc-rollsell",
         )
 
     def _should_roll(self, ctx: Any) -> bool:
@@ -155,5 +162,5 @@ class PmccStrategy(Strategy):
         assert self._short is not None
         return Order(
             legs=(Leg(self._short, self.contracts),),
-            tag=f"pmcc-rollshort-{ctx.date.isoformat()}",
+            tag=self._entry_tag or "pmcc-rollshort",
         )

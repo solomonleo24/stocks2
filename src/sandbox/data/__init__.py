@@ -1,0 +1,1 @@
+"""Data ingestion subpackage: yfinance download + Parquet cache."""

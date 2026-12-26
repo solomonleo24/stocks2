@@ -1,5 +1,8 @@
 # Data (git-ignored per project conventions)
-data/
+# Root-anchored so nested source dirs like src/sandbox/data/ stay trackable.
+/data/
+# Notebook exploration artifacts (local only)
+src/strategy/notebooks/data/
 
 # Python
 __pycache__/

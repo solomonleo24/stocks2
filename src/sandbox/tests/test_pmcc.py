@@ -57,9 +57,20 @@ def test_pmcc_short_call_rolls_near_expiry() -> None:
         config,
         PmccStrategy({"short_min_dte": 1, "short_max_dte": 5, "roll_dte": 2}),
     )
-    tags = [o.tag for _, o in result.order_log]
-    assert any(t.startswith("pmcc-rollshort") for t in tags), "no roll close emitted"
-    assert any(t.startswith("pmcc-rollsell") for t in tags), "no fresh short sold after roll"
+    # Lifecycle orders share the entry tag, so rolls are identified by
+    # structure: single-leg CALL orders — a buyback (qty > 0) and a
+    # fresh short (qty < 0).
+    from src.sandbox.core.types import Option, Right
+
+    single_call_orders = [
+        o
+        for _, o in result.order_log
+        if len(o.legs) == 1
+        and isinstance(o.legs[0].instrument, Option)
+        and o.legs[0].instrument.right is Right.CALL
+    ]
+    assert any(o.legs[0].qty > 0 for o in single_call_orders), "no roll close emitted"
+    assert any(o.legs[0].qty < 0 for o in single_call_orders), "no fresh short sold after roll"
 
 
 def test_pmcc_short_call_assignment_keeps_long_call() -> None:

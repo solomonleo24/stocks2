@@ -92,11 +92,13 @@ class ChainBuilder:
         market: MarketData,
         vol_model: VolModel | None = None,
         spread_multiplier: float = 1.0,
+        monthly_horizon_days: int = 400,
     ) -> None:
         self.symbol = symbol
         self.market = market
         self.vol_model = vol_model or default_vol_model(symbol)
         self.spread_multiplier = spread_multiplier
+        self.monthly_horizon_days = monthly_horizon_days
         # Registry of every contract ever listed; kept until expiry even
         # if the strike grid moves away from it.
         self._listed: dict[Option, None] = {}
@@ -130,7 +132,7 @@ class ChainBuilder:
             d += timedelta(days=7)
 
         # Monthly: third Friday of each month within the monthly horizon.
-        monthly_end = as_of + timedelta(days=_MONTHLY_HORIZON_DAYS)
+        monthly_end = as_of + timedelta(days=self.monthly_horizon_days)
         year, month = as_of.year, as_of.month
         while True:
             first = date_type(year, month, 1)

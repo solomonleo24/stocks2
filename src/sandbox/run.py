@@ -22,6 +22,7 @@ from src.sandbox.engine.harness import SandboxConfig, run_sandbox
 from src.sandbox.pricing.vol import RealizedVolModel, VixModel
 from src.sandbox.strategies.base import Strategy
 from src.sandbox.strategies.buy_hold import BuyHoldStrategy
+from src.sandbox.strategies.drift_rev import DriftRevEngine
 from src.sandbox.strategies.pcs import PutCreditSpreadStrategy
 from src.sandbox.strategies.pmcc import PmccStrategy
 
@@ -29,7 +30,11 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "buyhold": BuyHoldStrategy,
     "pcs": PutCreditSpreadStrategy,
     "pmcc": PmccStrategy,
+    "drift": DriftRevEngine,
 }
+
+# Strategies whose regime regression needs 5y of pre-start bars.
+_WARMUP_STRATEGIES = {"drift": 5}
 
 
 def _parse_date(value: str) -> date_type:
@@ -58,6 +63,8 @@ def _config(args: argparse.Namespace, start: date_type, end: date_type) -> Sandb
         ),
         vol_model=_vol_model(args.symbol, args.vol_premium),
         spread_multiplier=args.spread_multiplier,
+        warmup_years=args.warmup_years,
+        chain_monthly_horizon_days=900 if args.strategy in _WARMUP_STRATEGIES else 400,
     )
 
 
@@ -81,9 +88,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--slippage", type=float, default=0.0)
     parser.add_argument("--vol-premium", type=float, default=None)
     parser.add_argument("--spread-multiplier", type=float, default=1.0)
+    parser.add_argument(
+        "--warmup-years",
+        type=int,
+        default=None,
+        help="Years of pre-start bars (defaults to 5 for drift, else 1)",
+    )
     parser.add_argument("--sweep", default=None, help="JSON param grid; runs tune/hold-out sweep")
     parser.add_argument("--out-dir", default="data/sandbox_reports")
     args = parser.parse_args(argv)
+    if args.warmup_years is None:
+        args.warmup_years = _WARMUP_STRATEGIES.get(args.strategy, 1)
 
     params: dict[str, Any] = json.loads(args.params)
     strategy_cls = STRATEGIES[args.strategy]

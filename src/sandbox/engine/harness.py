@@ -70,6 +70,10 @@ class SandboxConfig:
     broker: BrokerConfig = field(default_factory=BrokerConfig)
     vol_model: Optional[VolModel] = None
     spread_multiplier: float = 1.0
+    # Years of pre-start bars for long-window indicators (regimes).
+    warmup_years: int = 1
+    # Monthly-expiry horizon for the chain (LEAPS need 400+ days).
+    chain_monthly_horizon_days: int = 400
     # Test seam: pre-built market data (skips download/cache entirely).
     market: Optional[MarketData] = None
 
@@ -86,6 +90,7 @@ class SandboxConfig:
                 "slippage": self.broker.slippage,
             },
             "data_version": DATA_VERSION,
+            "warmup_years": self.warmup_years,
         }
 
 
@@ -198,10 +203,16 @@ class Harness:
     def __init__(self, config: SandboxConfig, strategy: Strategy) -> None:
         self.config = config
         self.strategy = strategy
-        self.market = config.market or MarketData.load(config.symbol, config.start, config.end)
+        self.market = config.market or MarketData.load(
+            config.symbol, config.start, config.end, warmup_years=config.warmup_years
+        )
         vol_model = config.vol_model or default_vol_model(config.symbol)
         self.chain = ChainBuilder(
-            config.symbol, self.market, vol_model, spread_multiplier=config.spread_multiplier
+            config.symbol,
+            self.market,
+            vol_model,
+            spread_multiplier=config.spread_multiplier,
+            monthly_horizon_days=config.chain_monthly_horizon_days,
         )
         self.portfolio = Portfolio(cash=config.initial_cash)
 
@@ -276,16 +287,20 @@ class Harness:
         )
 
     def _liquidation_orders(self) -> list[Order]:
-        """Build closing orders for every open position at the final bar."""
+        """Build closing orders for every open position at the final bar.
+
+        Each liquidation is tagged with the tag that opened the position
+        (when identifiable), so per-tag P&L closes as a true round trip
+        instead of splitting across a synthetic ``liquidate:*`` tag.
+        """
         from src.sandbox.core.types import Leg
 
         orders: list[Order] = []
         for instr, qty in list(self.portfolio.positions.items()):
             if qty == 0:
                 continue
-            orders.append(
-                Order(legs=(Leg(instr, -qty),), tag=f"liquidate:{getattr(instr, 'symbol', '?')}")
-            )
+            tag = self.portfolio.dominant_tag(instr) or f"liquidate:{getattr(instr, 'symbol', '?')}"
+            orders.append(Order(legs=(Leg(instr, -qty),), tag=tag))
         return orders
 
 

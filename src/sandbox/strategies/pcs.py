@@ -110,10 +110,12 @@ class PutCreditSpreadStrategy(Strategy):
 
         if not (roll or take_profit):
             return None
+        # Lifecycle orders reuse the entry tag so per-tag P&L is one
+        # round trip (entry credit + exit debit grouped together).
         return Order(
             legs=(
                 Leg(short, info["contracts"]),
                 Leg(long, -info["contracts"]),
             ),
-            tag=f"{tag}-close",
+            tag=tag,
         )

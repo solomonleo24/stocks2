@@ -25,8 +25,13 @@ def _orders_up_to(order_log, cutoff: date) -> list[tuple[date, Order]]:
 
 
 def _strategy_fills(result, cutoff: date):
-    """Fills on or before the cutoff, excluding end-of-run liquidation."""
-    return [f for f in result.fills if f.date <= cutoff and not f.tag.startswith("liquidate")]
+    """Fills on or before the cutoff.
+
+    End-of-run liquidation fills reuse their position's opening tag, so
+    the date filter is what excludes them (liquidation happens on the
+    final bar, after any reasonable cutoff).
+    """
+    return [f for f in result.fills if f.date <= cutoff]
 
 
 def _run(market, symbol: str, strategy: Strategy, end: date, cash: float = 10_000.0):

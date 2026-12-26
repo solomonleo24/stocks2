@@ -62,7 +62,9 @@ def test_crash_through_strikes_respects_max_loss_bound() -> None:
     # Spreads opened near the calm/edge can be rolled; the bound applies
     # to the total: no tag may lose more than its share of the bound.
     total_commission = sum(f.commission for f in result.fills)
-    n_spreads = len([t for t in pcs_tags if not t.endswith("-close")])
+    # Close fills share the entry tag, so every pcs-* tag is one
+    # complete spread lifecycle.
+    n_spreads = len(pcs_tags)
     bound = -(WIDTH * 100 * CONTRACTS * max(n_spreads, 1)) - total_commission
     worst = min(result.trade_pnl.values())
     assert worst >= bound - 1e-6, f"loss {worst} exceeded bound {bound}"

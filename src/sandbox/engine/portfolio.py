@@ -53,6 +53,8 @@ class Portfolio:
     positions: dict[Instrument, int] = field(default_factory=dict)
     tag_cashflows: dict[str, list[Fill]] = field(default_factory=dict)
     tag_cash_adjustments: dict[str, float] = field(default_factory=dict)
+    # Per-tag net positions: which tag opened/holds which instrument.
+    tag_positions: dict[str, dict[Instrument, int]] = field(default_factory=dict)
     equity_curve: list[tuple[date_type, float]] = field(default_factory=list)
     peak_collateral: float = 0.0
 
@@ -71,6 +73,30 @@ class Portfolio:
         if self.positions[instr] == 0:
             del self.positions[instr]
         self.tag_cashflows.setdefault(fill.tag, []).append(fill)
+        tag_pos = self.tag_positions.setdefault(fill.tag, {})
+        tag_pos[instr] = tag_pos.get(instr, 0) + fill.qty
+        if tag_pos[instr] == 0:
+            del tag_pos[instr]
+
+    def dominant_tag(self, instrument: Instrument) -> str | None:
+        """The tag holding the largest net quantity of ``instrument``.
+
+        Used to attribute end-of-run liquidation fills back to the tag
+        that opened the position, so per-tag P&L is a true round trip.
+
+        Args:
+            instrument: The instrument to attribute.
+
+        Returns:
+            The dominant tag, or None when no tag holds the instrument.
+        """
+        best: str | None = None
+        best_qty = 0
+        for tag, tag_pos in self.tag_positions.items():
+            qty = abs(tag_pos.get(instrument, 0))
+            if qty > best_qty:
+                best, best_qty = tag, qty
+        return best
 
     def credit_cash(self, amount: float, tag: str = "lifecycle") -> None:
         """Credit cash directly (dividends, cash settlements).

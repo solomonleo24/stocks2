@@ -46,12 +46,14 @@ def test_buy_hold_matches_hand_calculation() -> None:
     expected_cash = 10_000.0 - shares * fill_price
     expected_final = expected_cash + shares * prices[-1]
 
-    # The harness force-closes open positions at the final bar, so the
-    # fill list is [buy, liquidate].
+    # The harness force-closes open positions at the final bar; the
+    # liquidation fill reuses the position's opening tag so per-tag P&L
+    # is one round trip. Fill list: [buy, liquidate(buyhold)].
     assert len(result.fills) == 2
     assert result.fills[0].qty == shares
     assert result.fills[0].price == pytest.approx(fill_price)
-    assert result.fills[1].tag.startswith("liquidate")
+    assert result.fills[1].tag == result.fills[0].tag == "buyhold"
+    assert result.fills[1].qty == -shares
     assert result.final_equity == pytest.approx(expected_final)
     # Equity curve: day 0 is all cash; later days mark the position.
     assert result.equity_curve[0][1] == pytest.approx(10_000.0)
