@@ -68,6 +68,11 @@ llama-server \
   --threads-batch 10 \
   --cont-batching \
   --jinja \
+  --reasoning-effort low \
+  --reasoning-budget 2048 \
+  --reasoning-budget-message $'\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n' \
+  --repeat-penalty 1.1 \
+  --repeat-last-n 256 \
   &
 
 # ─── Server B: Small model for fast tool-use ───────────────────────

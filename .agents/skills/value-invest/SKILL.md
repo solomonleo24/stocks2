@@ -264,7 +264,7 @@ section scores inform it, they don't replace it.
 Decision rule (from CHECKLIST.md): any 🔴 → REJECTED, stop. 0 🟡 →
 CANDIDATE. 1–2 🟡 → CONDITIONAL with per-item waivers + monitoring plan.
 3+ 🟡 or required UNKNOWN → WATCH. For CANDIDATE/CONDITIONAL names, plan
-entry/exit via the signals strategies and `src/backtest/engine.py`
+entry/exit via a sandbox strategy in `src/sandbox/strategies/`
 (see the `stock-screen` and `strategy-creator` skills), then present to
 the human.
 
