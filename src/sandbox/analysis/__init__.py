@@ -1,0 +1,1 @@
+"""Analysis subpackage: metrics, reports, parameter sweeps."""

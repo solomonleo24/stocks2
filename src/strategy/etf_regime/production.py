@@ -11,6 +11,10 @@ Components:
 - ATR-based position sizing (2% risk per trade)
 - Cooldown period (10 bars)
 - Ticker-specific configs (SPY, AAPL, NVDA, MSFT, GOOGL, TSLA)
+
+NOTE (2026-12): the options sleeve (src.backtest.options_backtest) was
+removed. Options strategy development now happens in src/sandbox/;
+the methods below are migration stubs.
 """
 
 from __future__ import annotations
@@ -21,7 +25,6 @@ import numpy as np
 import pandas as pd
 
 from src.backtest.data import load_raw, to_ohlcv_frame
-from src.backtest.options_backtest import run_options_backtest
 from src.strategy.etf_regime.planner import RegimeConfig
 from src.strategy.etf_regime.regime import Regime, RegimeState
 
@@ -189,120 +192,48 @@ class EtfRegimeProduction:
         self.configs = {t: TICKER_CONFIGS.get(t, TickerConfig(ticker=t)) for t in tickers}
     
     def get_regime_read(self, ticker: str) -> RegimeRead:
-        """Get current regime read for a ticker."""
-        config = self.configs[ticker]
-        regime_config = config.to_regime_config()
-        
-        # Load data
-        raw = load_raw(ticker, start_date="2018-01-01")
-        frame = to_ohlcv_frame(raw)
-        
-        # Run backtest to get current state
-        result = run_options_backtest(
-            frame,
-            config=regime_config,
-            ticker=ticker,
-            cash=1_000_000.0,
+        """Regime reads moved to the sandbox; the options sleeve is gone.
+
+        Raises:
+            NotImplementedError: Always — see the module docstring.
+        """
+        raise NotImplementedError(
+            "The ETF-regime options sleeve was removed 2026-12. Use "
+            "src.sandbox (put credit spreads / PMCC) for options work."
         )
-        
-        # Extract current state from the last bar
-        # Note: This is a simplified extraction - in production, you'd want
-        # to expose the internal state from the backtester
-        last_bar = len(frame) - 1
-        current_price = frame["Close"].iloc[-1]
-        
-        # For now, return a placeholder - in production, this should
-        # extract the actual regime state from the backtester
-        return RegimeRead(
-            ticker=ticker,
-            regime=Regime.NORMAL,  # Placeholder
-            z_score=0.0,  # Placeholder
-            price=current_price,
-            bands={},  # Placeholder
-            rv20=0.20,  # Placeholder
-            iv_estimate=0.23,  # Placeholder
-            iv_rank=0.30,  # Placeholder
-            iv_rv_ratio=1.15,  # Placeholder
-            timestamp=str(frame.index[-1]),
-        )
-    
+
     def generate_proposals(self, ticker: str) -> list[SleeveProposal]:
-        """Generate sleeve proposals for a ticker."""
-        config = self.configs[ticker]
-        regime_config = config.to_regime_config()
-        
-        # Load data
-        raw = load_raw(ticker, start_date="2018-01-01")
-        frame = to_ohlcv_frame(raw)
-        
-        # Run backtest
-        result = run_options_backtest(
-            frame,
-            config=regime_config,
-            ticker=ticker,
-            cash=1_000_000.0,
+        """Sleeve proposals moved to the sandbox; the options sleeve is gone.
+
+        Raises:
+            NotImplementedError: Always — see the module docstring.
+        """
+        raise NotImplementedError(
+            "The ETF-regime options sleeve was removed 2026-12. Use "
+            "src.sandbox for options sleeve proposals."
         )
-        
-        proposals = []
-        
-        # Extract proposals from the backtest results
-        # Note: This is a simplified extraction - in production, you'd want
-        # to expose the actual proposals from the backtester
-        
-        # Example: If there are open PCS positions, propose rolling them
-        open_legs = result.open_positions
-        for leg in open_legs:
-            if leg["structure"] == "put_credit_spread":
-                proposals.append(SleeveProposal(
-                    ticker=ticker,
-                    structure="put_credit_spread",
-                    regime=Regime.NORMAL,  # Would extract actual regime
-                    short_strike=leg["strike"],
-                    long_strike=leg.get("long_strike"),
-                    width=leg["strike"] - leg.get("long_strike", leg["strike"]),
-                    contracts=leg["contracts"],
-                    estimated_premium=leg["entry_premium"],
-                    rationale="Existing PCS position - monitor for TP/roll",
-                ))
-        
-        return proposals
-    
+
     def backtest_ticker(self, ticker: str, start_date: str = "2018-01-01") -> dict:
-        """Run backtest for a ticker and return results."""
-        config = self.configs[ticker]
-        regime_config = config.to_regime_config()
-        
-        # Load data
-        raw = load_raw(ticker, start_date=start_date)
-        frame = to_ohlcv_frame(raw)
-        
-        # Run backtest
-        result = run_options_backtest(
-            frame,
-            config=regime_config,
-            ticker=ticker,
-            cash=1_000_000.0,
+        """Per-ticker backtesting moved to the sandbox.
+
+        Raises:
+            NotImplementedError: Always — see the module docstring.
+        """
+        raise NotImplementedError(
+            "The ETF-regime options sleeve was removed 2026-12. Use "
+            "src.sandbox.run for backtests."
         )
-        
-        return {
-            "ticker": ticker,
-            "summary": result.summary(),
-            "stats": result.stats,
-            "option_trades": result.option_trades.to_dict() if len(result.option_trades) else {},
-            "open_positions": result.open_positions,
-        }
-    
+
     def run_portfolio_backtest(self, start_date: str = "2018-01-01") -> dict:
-        """Run backtest across all tickers in the portfolio."""
-        results = {}
-        
-        for ticker in self.tickers:
-            try:
-                results[ticker] = self.backtest_ticker(ticker, start_date)
-            except Exception as e:
-                results[ticker] = {"error": str(e)}
-        
-        return results
+        """Portfolio backtesting moved to the sandbox.
+
+        Raises:
+            NotImplementedError: Always — see the module docstring.
+        """
+        raise NotImplementedError(
+            "The ETF-regime options sleeve was removed 2026-12. Use "
+            "src.sandbox.run for backtests."
+        )
 
 
 def main():

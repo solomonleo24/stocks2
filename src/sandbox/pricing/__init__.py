@@ -1,0 +1,1 @@
+"""Synthetic pricing subpackage: BS, volatility models, chain generator."""
