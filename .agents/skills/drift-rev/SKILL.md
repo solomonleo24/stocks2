@@ -1,6 +1,6 @@
 ---
-name: etf-regime
-description: Regime-based ETF income strategy (SPY-first) — 5y log-regression z-score classifies the market into four regimes driving a core-hold + put-credit-spread / covered-call / LEAPS / dip-cash program. Use for the daily ETF regime read, sleeve proposals (strikes, DTE, credits), or to backtest the options sleeve.
+name: drift-rev
+description: DriftRevEngine regime program (SPY-first) — 5y log-regression z-score classifies the market into four regimes driving a core-hold + put-credit-spread / covered-call / LEAPS / dip-cash program. Use for the daily ETF regime read, sleeve proposals (strikes, DTE, credits), or to backtest the options sleeve.
 ---
 
 # ETF-Regime Skill — Regime-Based ETF Income Program
@@ -60,7 +60,7 @@ The command:
    concrete sleeve proposals (short+long strikes from the σ-band, listed
    when the chain has them, BS net credit + max loss + POP(credit)/
    POP(profit), TP/roll plan).
-4. Writes the run report to `.agents/skills/etf-regime/state.json`
+4. Writes the run report to `.agents/skills/drift-rev/state.json`
    (`last_run` + `runs[]`) — the daily watch record.
 
 Useful flags: `--no-fetch` (stored chains only, no network), `--json`
@@ -122,7 +122,7 @@ funding/positions, present the day's plan.
 
 **Session watchlist:** the night check writes the next session's entry
 candidates, preconditions, and monitor plan to
-`.agents/skills/etf-regime/watchlist_YYYY-MM-DD.md` (manual note; one file
+`.agents/skills/drift-rev/watchlist_YYYY-MM-DD.md` (manual note; one file
 per session, never edit a past one). Read it at the start of the morning
 check. `state.json` holds the machine record; the watchlist holds the
 human-approved proposal set.
@@ -167,65 +167,68 @@ mark when presenting; the synthetic premium is a floor estimate.**
 
 ## Backtesting
 
-### Options sleeve (synthetic pricing — plan decision #5A)
+The legacy `run_options_backtest` / `EtfRegimeStrategy` (deleted
+2026-12-25) is gone. The ETF program is `DriftRevEngine`
+(`src/sandbox/strategies/drift_rev.py`) in the options sandbox — core
+hold, regime-banded put credit spreads, LEAPS, and dip-cash staging in
+one strategy. yfinance stores no historical chains, so the sandbox
+prices options synthetically via Black-Scholes off the vol model
+(`VixModel` for SPY/QQQ, `--vol-premium` override), with strikes on
+the σ-band grid. It backtests the *mechanics and economics* (premium
+income, 50% TP, 21-DTE rolls, LEAPS stops/time stops/diagonalize-at-0σ,
+dip staging), **not** real IV dynamics.
 
-yfinance stores no historical chains, so the sleeve backtester prices
-options via Black-Scholes off the rolling RV(20) path + the per-ETF VRP
-(`RegimeConfig.vrp`), with strikes on the σ-band grid. It backtests the
-*mechanics and economics* (premium income, 50% TP, 21-DTE rolls, expiry
-assignment into core shares, CC call-aways, LEAPS stops/time stops/
-diagonalize-at-0σ, T-bill carry), **not** real IV dynamics.
-
-```python
-from src.sandbox.promotion.manifest import PromotionManifest, RiskLimits
-
-result = run_options_backtest(frame, config=RegimeConfig(vrp=0.03),
-                              ticker="SPY", cash=1_000_000)
-print(result.summary())
-# result.option_trades — ledger: structure, outcome
-#   (tp/roll/expired_otm/expired_itm/expired_itm_capped/called_away/
-#    stop/time_stop/diagonalize/eod) + long_strike/width/margin columns
-# result.equity_curve — cash + reserved collateral + shares + long options
-#   − short options
+```bash
+.venv/bin/python -m src.sandbox.run --symbol SPY --start 2025-12-24 \
+  --end 2026-12-24 --strategy drift --cash 100000
+# Permutation gate (shuffled-return walks):
+.venv/bin/python -m src.sandbox.run --symbol SPY --start 2025-12-24 \
+  --end 2026-12-24 --strategy drift --cash 100000 --permutations 20 --seed 42
 ```
 
-Read `outcome` mixes, not just totals: a run whose spread P&L is all `roll`
-losses is bleeding through rolls; LEAPS `stop` clusters mean the dislocation
-was deeper than the −45% stop assumed. Spread mechanics worth knowing:
+Reports land in `data/sandbox_reports/SPY_drift.md` (metrics + trade
+P&L by tag) and `SPY_drift_permutation.json` (baseline + shuffled
+walks + one-sided Sharpe p-value). The permutation module shuffles
+daily log returns over the whole loaded frame (warmup + window) and
+rebuilds a walk from the starting price — see
+`src/sandbox/analysis/permutation.py`. **Any parameter change must
+pass the permutation gate (p < 0.10) before OOS spending** — tuning
+after seeing permutation results is a separate cycle.
 
-- **Entries are OTM-only** — the backtester pauses when the short strike is
-  at/below spot (a deep-ITM spread is a financing position whose max-loss
-  sizing diverges).
-- **Default `roll_dte=21` exceeds every DTE window** — spreads are rolled
-  before they can expire, so `expired_itm*` rows only appear when `roll_dte`
-  sits below the DTE windows (e.g. 0). The capped settlement path is covered
-  by the deep-crash tests with `roll_dte=0`.
-- **Survivability invariant:** every spread row satisfies `pl >= -margin`
-  (margin = reserved max-loss collateral, logged per trade); margin + credit
-  fully pre-fund the worst-case settlement.
+Read the trade-P&L-by-tag table, not just totals: a run whose spread
+P&L is all roll losses is bleeding through rolls; LEAPS `stop`
+clusters mean the dislocation was deeper than the −45% stop assumed.
+Spread mechanics worth knowing:
 
-### Core sleeve (real price data, validated)
+- **Entries are OTM-only** — the engine pauses when the short strike is
+  at/below spot (a deep-ITM spread is a financing position whose
+  max-loss sizing diverges).
+- **Default `pcs_roll_dte=21`** sits inside the 30–45 DTE window, so
+  spreads are rolled before expiry in normal runs.
+- **Deep-OTM PCS friction is a synthetic artifact** — the chain's
+  `max($0.02, 2% of mid)` half-spread floor dwarfs deep-OTM mids, so
+  far-OTM spreads open near a net debit (~$6.60/contract friction per
+  rolled lifecycle). Treat PCS P&L in synthetic runs as a logic check,
+  not an edge estimate.
+- **IV/RV entry gate (production default since 2026-12-30)** — the
+  promotion manifest ships `{pcs_iv_rv_min: 1.25, pcs_rv_window: 30}`:
+  new spread entries only when short-leg IV / RV30 ≥ 1.25; open
+  positions are still managed regardless. Tuned in-sample SPY
+  2022–2024, hold-out 2025–2026 (Sharpe 0.730 → 0.750, max DD 12.3%
+  → 11.9%). Permutation gate NOT yet run on this config — do it before
+  any real spending.
 
-`EtfRegimeStrategy` is a `BaseStrategy` — it runs through the standard
-equity engine and the step1–step4 validation flow (see the
-`strategy-creator` skill):
-
-```python
-from src.sandbox.strategies.drift_rev import DriftRevEngine
-
-result = run_backtest(EtfRegimeStrategy(window_years=5), frame,
-                      ticker="SPY", cash=100_000)
-```
-
-The core-sleeve signal is BUY at ≤ −1.5σ (engine add-on merge produces the
-staged deployment) and SELL only on the trend gate. **Any parameter change
-must pass the permutation gate before OOS spending** — tuning after seeing
-permutation results is a separate cycle (`strategy_validation_plan.md`).
+First run (2026-12-26, SPY 2025-12-24 → 2026-12-24, $100k, defaults):
+CAGR 4.36% vs buy-and-hold 7.22%, Sharpe 0.46, max DD 7.99%, 31
+trades (+$4,359). Permutation (20 shuffles, seed 42): **p = 0.50** —
+no timing-edge evidence in this 1-year sample.
 
 ## Tunables
 
-All knobs live in the sandbox strategy params + `RiskLimits` (`src/sandbox/promotion/manifest.py`); validation runs in the sandbox (`src/sandbox/`), promotion via `python -m src.sandbox.promote` as
-picklable defaults — window/regime z's, spread delta+DTE windows per regime,
+All knobs live in the sandbox strategy params (`DriftRevEngine`,
+`src/sandbox/strategies/drift_rev.py`) + `RiskLimits`
+(`src/sandbox/promotion/manifest.py`); validation runs in the sandbox
+(`src/sandbox/`), promotion via `python -m src.sandbox.promote` — window/regime z's, spread delta+DTE windows per regime,
 `pcs_width_sigma` (long leg = short band − width, default 0.5), TP fraction
 (on net credit), roll DTE, CC delta band + share fraction, LEAPS delta/tenor/
 cap/stops, dip staging (30/70, −2.0/−2.5σ, IBS 0.20), and the per-ETF

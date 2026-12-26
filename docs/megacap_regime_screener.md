@@ -125,9 +125,10 @@ MEGA: passed=True
 ## Related Files
 
 - **Screener implementation:** `src/screening/screeners/megacap_regime.py`
-- **Unified workflow:** `.agents/skills/etf-regime-unified/SKILL.md`
-- **Production guide:** `ETF_REGIME_PRODUCTION_README.md`
-- **Regime engine:** `src/strategy/etf_regime/regime.py`
+- **Strategy playbook:** `.agents/skills/drift-rev/SKILL.md` (the former
+  etf-regime / etf-regime-unified skills; multi-ticker and unified
+  variants removed 2026-12-30 — they did not run the sandbox/promotion flow)
+- **Regime engine:** `src/sandbox/indicators/regime.py`
 
 ---
 

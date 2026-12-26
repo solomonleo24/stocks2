@@ -12,7 +12,7 @@ history for the 5-year log-regression regime fit.
 
 Ranking: by average dollar volume (higher = more liquid, better options).
 
-This screener feeds into the etf-regime strategy workflow.
+This screener feeds into the drift-revgime strategy workflow.
 """
 
 from __future__ import annotations

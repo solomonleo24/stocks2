@@ -130,7 +130,7 @@ Plus Robinhood MCP context: `get_earnings_calendar` (7d, high market cap)
 for report risk. For the ETF program, each check-in runs the sandbox
 promotion CLI (`python -m src.sandbox.promote --tickers SPY,QQQ,SPYM
 --strategy drift`, dry-run) and cross-checks proposals against live
-chains — see the `etf-regime` skill. **All option pricing presented
+chains — see the `drift-rev` skill. **All option pricing presented
 to the human (credits, marks, IV, deltas, POP) must come from live
 Robinhood chain quotes via MCP — never the CLI's synthetic BS numbers.**
 

@@ -4,9 +4,12 @@ Thesis: hold long-term-upward-drift assets through every regime and
 monetize the expected reversion-to-the-mean drift around it — put
 credit spreads for premium (capped risk), deep-ITM LEAPS at
 dislocations with enhanced filters, and dip-cash staging for share
-accumulation — all gated by a 5y log-regression z-score (residual σ).
+accumulation — all gated by a 5y log-regression z-score (residual σ),
+with an IV/RV gate on new PCS entries (`pcs_iv_rv_min`).
 
-Regime table (source of truth: ``etf-regime-unified`` skill):
+Regime table (source of truth: the former ``etf-regime-unified``
+skill, merged into ``drift-rev`` 2026-12-30; the original plan is
+``.agents/plans/etf_regime_plan.md`):
 
 =========================  =======================  ==================  =================
 Regime                     PCS sleeve               LEAPS               Dip cash
