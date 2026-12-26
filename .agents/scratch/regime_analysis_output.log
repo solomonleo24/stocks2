@@ -1,0 +1,130 @@
+
+======================================================================
+REGIME ANALYSIS - 3-SIGNAL STACK
+======================================================================
+
+Fetching SPY data for regime detection...
+Fetching VIX data...
+
+Analyzing SPY...
+Fetching SPY...
+  ✓ 3472 bars
+  Found 0 trades
+
+Analyzing QQQ...
+Fetching QQQ...
+  ✓ 3473 bars
+  Found 0 trades
+
+Analyzing AAPL...
+Fetching AAPL...
+  ✓ 3473 bars
+  Found 0 trades
+
+Analyzing MSFT...
+Fetching MSFT...
+  ✓ 3473 bars
+  Found 2 trades
+
+Analyzing GOOGL...
+Fetching GOOGL...
+  ✓ 3473 bars
+  Found 4 trades
+
+Analyzing NVDA...
+Fetching NVDA...
+  ✓ 3473 bars
+  Found 1 trades
+
+Analyzing META...
+Fetching META...
+  ✓ 3473 bars
+  Found 2 trades
+
+Analyzing AMZN...
+Fetching AMZN...
+  ✓ 3473 bars
+  Found 2 trades
+
+======================================================================
+PERFORMANCE BY REGIME
+======================================================================
+
+1. By ADX Regime:
+----------------------------------------------------------------------
+
+TREND: No trades
+
+NEUTRAL:
+  Trades: 8
+  Total PnL: $-1,706
+  Win rate: 37.5%
+  Avg PnL: $-213
+  Avg return: -0.48%
+
+RANGE:
+  Trades: 3
+  Total PnL: $-388
+  Win rate: 33.3%
+  Avg PnL: $-129
+  Avg return: -0.37%
+
+
+2. By Volatility Regime:
+----------------------------------------------------------------------
+
+HIGH_VOL:
+  Trades: 1
+  Total PnL: $-295
+  Win rate: 0.0%
+  Avg PnL: $-295
+  Avg return: -0.67%
+
+NORMAL_VOL:
+  Trades: 9
+  Total PnL: $-1,581
+  Win rate: 44.4%
+  Avg PnL: $-176
+  Avg return: -0.44%
+
+LOW_VOL:
+  Trades: 1
+  Total PnL: $-219
+  Win rate: 0.0%
+  Avg PnL: $-219
+  Avg return: -0.29%
+
+
+3. Combined Regime (ADX + Volatility):
+----------------------------------------------------------------------
+
+NEUTRAL + HIGH_VOL:
+  Trades: 1
+  Total PnL: $-295
+  Win rate: 0.0%
+
+NEUTRAL + NORMAL_VOL:
+  Trades: 7
+  Total PnL: $-1,411
+  Win rate: 42.9%
+
+RANGE + NORMAL_VOL:
+  Trades: 2
+  Total PnL: $-169
+  Win rate: 50.0%
+
+RANGE + LOW_VOL:
+  Trades: 1
+  Total PnL: $-219
+  Win rate: 0.0%
+
+
+======================================================================
+REGIME SUMMARY
+======================================================================
+
+Best ADX regime: RANGE (PnL: $-388)
+Best volatility regime: LOW_VOL (PnL: $-219)
+
+Results saved to: data/regime_analysis.json
+

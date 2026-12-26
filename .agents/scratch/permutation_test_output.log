@@ -1,0 +1,17 @@
+
+======================================================================
+PERMUTATION TEST - 3-SIGNAL STACK
+======================================================================
+
+Fetching SPY...
+  ✓ 3472 bars
+Data: 3472 bars from 2024-12-26 to 2026-12-24
+
+Running real backtest (3-signal stack)...
+
+Real backtest results:
+  Trades: 0
+  PnL: $0
+  Win rate: 0.0%
+
+ERROR: No trades in real backtest

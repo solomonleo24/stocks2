@@ -37,14 +37,14 @@ class RegimeConfig:
     tier1_z: float = -2.0
 
     # Put credit spreads (short put at the band, long put width_sigma lower)
-    pcs_delta_normal: float = 0.30      # short-leg delta cross-check ~ -1.5σ
-    pcs_delta_extended: float = 0.175   # 15–20Δ at -1.5σ
-    pcs_delta_tier1: float = 0.25       # guide for the -2.0σ strike
+    pcs_delta_max: float = 0.25         # Max delta for short leg (conservative)
+    pcs_dte_min: int = 30               # Min DTE for entry (was 20-30)
     pcs_dte_normal: tuple[int, int] = (30, 45)
-    pcs_dte_tier1: tuple[int, int] = (20, 30)
-    pcs_dte_dislocation: tuple[int, int] = (7, 14)
+    pcs_dte_tier1: tuple[int, int] = (30, 45)  # Aligned with normal
+    pcs_dte_dislocation: tuple[int, int] = (30, 45)  # Aligned with normal
     pcs_width_sigma: float = 0.5        # long strike = short band - 0.5σ
     tp_fraction: float = 0.50           # 50% take-profit on net credit
+    tp_multiple_max: float = 2.0        # Exit at 2.0× credit received (was 1.5×-2.0×)
     roll_dte: int = 21                  # roll spreads at 21 DTE
 
     # Covered calls (extended regime, optional)
@@ -54,9 +54,14 @@ class RegimeConfig:
     # LEAPS (extreme dislocation)
     leaps_delta: float = 0.80
     leaps_min_years: float = 2.0
-    leaps_cap_pct: float = 0.20         # 15–20% of portfolio cap
+    leaps_cap_pct: float = 0.20         # 15–20% of portfolio cap (deprecated, using ATR sizing)
     leaps_stop_pct: float = 0.45        # -40% to -50% hard stop (midpoint)
     leaps_time_stop_dte: int = 180
+    leaps_buy_z: float = 1.0            # Buy LEAPS at z <= -1.0σ (was -2.0σ)
+    leaps_iv_rv_max: float = 1.1        # Only buy when IV/RV < 1.1 (low vol regime)
+    leaps_iv_rank_max: float = 0.40     # Only buy when IV Rank < 40% (historically cheap)
+    leaps_use_atr: bool = True          # Use ATR-based sizing for LEAPS
+    leaps_reentry_required: bool = True # Wait for price to close back above -1σ (avoid falling knife)
 
     # Dip-cash staging
     dip_deploy_tier1: float = 0.30      # deploy 30% on fast exhaustion
@@ -71,8 +76,8 @@ class RegimeConfig:
 
     # Backtester allocation (see src.backtest.options_backtest)
     core_fraction: float = 0.70         # initial core equity deployment
-    pcs_allocation_pct: float = 0.50    # share of reserve committed to spreads
-    allow_cc: bool = True               # covered calls in extended regime
+    pcs_allocation_pct: float = 0.10    # share of reserve committed to spreads (reduced from 0.50)
+    allow_cc: bool = False              # covered calls disabled (minimal impact)
     allow_leaps: bool = True            # LEAPS in extreme dislocation
     core_trend_gate: bool = False       # sell core on negative slope (table
                                         # says hold 100% in every regime)

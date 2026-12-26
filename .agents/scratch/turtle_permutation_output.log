@@ -1,0 +1,60 @@
+
+======================================================================
+PERMUTATION TEST - IMPROVED TURTLE STRATEGY
+======================================================================
+
+Running real backtest...
+Fetching SPY...
+  ✓ 752 bars
+Fetching QQQ...
+  ✓ 752 bars
+Fetching AAPL...
+  ✓ 752 bars
+Fetching MSFT...
+  ✓ 752 bars
+Fetching NVDA...
+  ✓ 752 bars
+
+Real backtest results:
+  Trades: 46
+  PnL: $26,706
+  Win rate: 41.3%
+  Profit factor: 2.00
+
+Generating 200 null paths...
+  Path 1/200...
+  Path 51/200...
+  Path 101/200...
+  Path 151/200...
+
+======================================================================
+PERMUTATION TEST RESULTS
+======================================================================
+
+PnL:
+  Real: $26,706
+  Null mean: $12,189
+  Null std: $11,459
+  P-value: 0.1045
+  Passed: False
+
+Win Rate:
+  Real: 41.3%
+  Null mean: 45.9%
+  Null std: 11.2%
+  P-value: 0.6617
+  Passed: False
+
+Profit Factor:
+  Real: 2.00
+  Null mean: 2.32
+  Null std: 1.58
+  P-value: 0.4627
+  Passed: False
+
+======================================================================
+OVERALL: ✗ FAIL
+======================================================================
+
+Results saved to: data/turtle_permutation_test.json
+

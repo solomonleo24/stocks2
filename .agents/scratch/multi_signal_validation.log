@@ -1,0 +1,91 @@
+
+======================================================================
+MULTI-SIGNAL SWING STRATEGY - SIGNAL STACKING VALIDATION
+======================================================================
+
+
+Computing signal correlations...
+Fetching SPY...
+  ✓ 3473 bars
+
+Signal Correlation Matrix:
+                  momentum_entry  volume_entry  rs_entry  volatility_entry
+momentum_entry             1.000        -0.024       NaN            -0.007
+volume_entry              -0.024         1.000       NaN             0.089
+rs_entry                     NaN           NaN       NaN               NaN
+volatility_entry          -0.007         0.089       NaN             1.000
+
+======================================================================
+BACKTESTING MULTI-SIGNAL STRATEGY
+======================================================================
+
+Fetching QQQ...
+  ✓ 3474 bars
+Fetching AAPL...
+  ✓ 3474 bars
+Fetching MSFT...
+  ✓ 3474 bars
+Fetching GOOGL...
+  ✓ 3474 bars
+Fetching AMZN...
+  ✓ 3474 bars
+Fetching NVDA...
+  ✓ 3474 bars
+Fetching META...
+  ✓ 3474 bars
+Fetching TSLA...
+  ✓ 3474 bars
+Fetching JPM...
+  ✓ 3473 bars
+Fetching JNJ...
+  ✓ 3473 bars
+Fetching WMT...
+  ✓ 3474 bars
+Fetching V...
+  ✓ 3473 bars
+Fetching MA...
+  ✓ 3473 bars
+Fetching UNH...
+  ✓ 3473 bars
+Fetching HD...
+  ✓ 3473 bars
+Fetching PG...
+  ✓ 3473 bars
+Fetching BAC...
+  ✓ 3473 bars
+Fetching XOM...
+  ✓ 3473 bars
+Total trades: 578
+Total PnL: $-2,509
+Win rate: 48.4%
+Profit factor: 0.95
+
+Per-ticker results:
+  SPY: 13 trades, PnL $-292, WR 46.2%, PF 0.73, avg signals 2.0
+  QQQ: 22 trades, PnL $1,318, WR 50.0%, PF 2.68, avg signals 2.0
+  AAPL: 28 trades, PnL $-811, WR 28.6%, PF 0.63, avg signals 2.0
+  MSFT: 37 trades, PnL $233, WR 40.5%, PF 1.06, avg signals 2.1
+  GOOGL: 45 trades, PnL $1,224, WR 55.6%, PF 1.30, avg signals 2.1
+  AMZN: 33 trades, PnL $877, WR 51.5%, PF 1.67, avg signals 2.1
+  NVDA: 32 trades, PnL $-379, WR 50.0%, PF 0.84, avg signals 2.0
+  META: 33 trades, PnL $-2,029, WR 39.4%, PF 0.75, avg signals 2.1
+  TSLA: 30 trades, PnL $-715, WR 46.7%, PF 0.90, avg signals 2.0
+  JPM: 27 trades, PnL $8, WR 55.6%, PF 1.00, avg signals 2.0
+  JNJ: 28 trades, PnL $489, WR 57.1%, PF 1.35, avg signals 2.1
+  WMT: 27 trades, PnL $-945, WR 40.7%, PF 0.38, avg signals 2.0
+  V: 33 trades, PnL $-418, WR 48.5%, PF 0.88, avg signals 2.1
+  MA: 30 trades, PnL $1,215, WR 53.3%, PF 1.57, avg signals 2.0
+  UNH: 50 trades, PnL $-647, WR 48.0%, PF 0.90, avg signals 2.2
+  HD: 27 trades, PnL $-628, WR 48.1%, PF 0.80, avg signals 2.0
+  PG: 27 trades, PnL $-929, WR 48.1%, PF 0.36, avg signals 2.0
+  BAC: 16 trades, PnL $24, WR 50.0%, PF 1.12, avg signals 2.0
+  XOM: 40 trades, PnL $-103, WR 57.5%, PF 0.91, avg signals 2.0
+
+======================================================================
+SIGNAL STACKING ANALYSIS
+======================================================================
+
+2 signals: 549 trades, PnL $-4,104, WR 47.7%
+3 signals: 29 trades, PnL $1,595, WR 62.1%
+
+Results saved to: data/multi_signal_validation.json

@@ -1,0 +1,87 @@
+================================================================================
+CONSERVATIVE PCS PARAMETERS TEST
+10% allocation, delta < 0.25, min 30 DTE, TP at 2.0× credit
+================================================================================
+
+Configuration:
+  PCS allocation: 10% (was 50%)
+  Max delta: 0.25 (was 0.30)
+  Min DTE: 30 (was 20-30)
+  TP fraction: 50%
+  TP multiple: 2.0×
+  CC enabled: False
+  LEAPS enabled: True
+
+================================================================================
+Testing SPY
+================================================================================
+Data: 2257 bars
+=== SPY options backtest ===
+  period:        2018-01-02 → 2026-12-23
+  return:        +218.8%  (buy&hold +213.1%)
+  annualized:    +13.8%
+  Sharpe:        0.73
+  max drawdown:  -33.7%
+  core trades:   19   option trades: 20
+  premiums:      $42,755 collected / $38,468 paid back
+  ITM expiries:  0 (capped)   called away: 0
+  equity final:  $3,187,596
+
+PCS trades: 20
+  Total P&L: $4,286.99
+  Win rate: 85.0%
+  Avg P&L: $214.35
+
+  PCS trades by outcome:
+    tp                  :  20 trades, P&L: $    4,286.99
+
+================================================================================
+Testing AAPL
+================================================================================
+Data: 2256 bars
+=== AAPL options backtest ===
+  period:        2018-01-02 → 2026-12-22
+  return:        +770.2%  (buy&hold +749.0%)
+  annualized:    +27.3%
+  Sharpe:        0.93
+  max drawdown:  -36.0%
+  core trades:   22   option trades: 56
+  premiums:      $67,349 collected / $50,699 paid back
+  ITM expiries:  0 (capped)   called away: 0
+  equity final:  $8,701,706
+
+PCS trades: 56
+  Total P&L: $16,649.28
+  Win rate: 78.6%
+  Avg P&L: $297.31
+
+  PCS trades by outcome:
+    tp                  :  51 trades, P&L: $   22,969.59
+    roll                :   5 trades, P&L: $   -6,320.31
+
+================================================================================
+Testing NVDA
+================================================================================
+Data: 2256 bars
+=== NVDA options backtest ===
+  period:        2018-01-02 → 2026-12-22
+  return:        +2272.4%  (buy&hold +2638.0%)
+  annualized:    +42.4%
+  Sharpe:        0.83
+  max drawdown:  -66.3%
+  core trades:   28   option trades: 9
+  premiums:      $496 collected / $395 paid back
+  ITM expiries:  0 (capped)   called away: 0
+  equity final:  $23,724,027
+
+PCS trades: 9
+  Total P&L: $101.34
+  Win rate: 77.8%
+  Avg P&L: $11.26
+
+  PCS trades by outcome:
+    tp                  :   9 trades, P&L: $      101.34
+
+================================================================================
+TEST COMPLETE
+================================================================================

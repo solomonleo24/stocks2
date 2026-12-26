@@ -1,0 +1,79 @@
+
+======================================================================
+SWING TRADING ENSEMBLE - FULL VALIDATION
+======================================================================
+
+
+1. BACKTESTING ALL TICKERS
+----------------------------------------------------------------------
+Fetching SPY...
+Fetching QQQ...
+Fetching AAPL...
+Fetching MSFT...
+Fetching GOOGL...
+Fetching NVDA...
+
+Total trades: 65
+Total PnL: $12,621
+Win rate: 60.0%
+Profit factor: 1.35
+
+Per-ticker results:
+  SPY: 13 trades, PnL $-1,824, WR 53.8%, PF 0.85
+  QQQ: 11 trades, PnL $2,366, WR 72.7%, PF 1.33
+  AAPL: 14 trades, PnL $6,880, WR 57.1%, PF 2.87
+  MSFT: 10 trades, PnL $146, WR 60.0%, PF 1.02
+  GOOGL: 8 trades, PnL $77, WR 50.0%, PF 1.02
+  NVDA: 9 trades, PnL $4,976, WR 66.7%, PF 7.54
+
+Regime breakdown:
+  TREND: 31 trades, PnL $-18,345, WR 38.7%
+  RANGE: 34 trades, PnL $30,967, WR 79.4%
+
+Signal breakdown:
+  TREND: 43 trades, PnL $4,932, WR 51.2%, PF 1.16
+  MEAN_REVERSION: 22 trades, PnL $7,690, WR 77.3%, PF 2.39
+
+
+2. PERMUTATION TEST
+----------------------------------------------------------------------
+
+Running permutation test (200 paths)...
+  Path 1/200...
+  Path 51/200...
+  Path 101/200...
+  Path 151/200...
+
+Real PnL: $-1,824
+Null mean PnL: $3,595
+Null std PnL: $7,592
+P-value: 0.7662
+Passed: False
+
+
+3. WALK-FORWARD VALIDATION
+----------------------------------------------------------------------
+
+Running walk-forward validation...
+
+Train PnL: $-5,183
+Test PnL: $757
+Test win rate: 66.7%
+Test trades: 3
+Passed: True
+
+
+======================================================================
+VALIDATION SUMMARY
+======================================================================
+
+Backtest: ✓ PASS
+Permutation test: ✗ FAIL (p=0.7662)
+Walk-forward: ✓ PASS
+
+======================================================================
+OVERALL: ✗ SOME TESTS FAILED
+======================================================================
+
+Results saved to: data/swing_ensemble_validation.json
+

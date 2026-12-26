@@ -1,0 +1,77 @@
+
+======================================================================
+MEAN-REVERSION STRATEGY - FULL VALIDATION
+======================================================================
+
+
+======================================================================
+PARAMETER SENSITIVITY ANALYSIS
+======================================================================
+
+Testing BB periods (15, 20, 25, 30):
+Fetching SPY...
+Fetching QQQ...
+Fetching AAPL...
+Fetching MSFT...
+Fetching GOOGL...
+Fetching NVDA...
+  BB period 15: 26 trades, PnL $9,521, WR 76.9%, PF 7.33
+  BB period 20: 23 trades, PnL $11,458, WR 87.0%, PF 4.62
+  BB period 25: 19 trades, PnL $9,193, WR 84.2%, PF 5.13
+  BB period 30: 15 trades, PnL $9,968, WR 93.3%, PF 19.69
+
+Testing BB std (1.5, 2.0, 2.5, 3.0):
+  BB std 1.5: 39 trades, PnL $6,758, WR 69.2%, PF 2.00
+  BB std 2.0: 23 trades, PnL $11,458, WR 87.0%, PF 4.62
+  BB std 2.5: 3 trades, PnL $1,031, WR 100.0%, PF inf
+  BB std 3.0: 0 trades
+
+Testing ADX max (15, 20, 25, 30):
+  ADX max 15: 5 trades, PnL $3,311, WR 100.0%, PF inf
+  ADX max 20: 23 trades, PnL $11,458, WR 87.0%, PF 4.62
+  ADX max 25: 43 trades, PnL $20,044, WR 81.4%, PF 3.30
+  ADX max 30: 58 trades, PnL $24,992, WR 79.3%, PF 3.25
+
+======================================================================
+BASELINE BACKTEST (BB=20, Std=2.0, ADX≤20)
+======================================================================
+
+Total trades: 23
+Total PnL: $11,458
+Win rate: 87.0%
+Profit factor: 4.62
+
+Per-ticker:
+  SPY: 4 trades, PnL $195, WR 75.0%, PF 1.09
+  QQQ: 4 trades, PnL $3,825, WR 100.0%, PF inf
+  AAPL: 6 trades, PnL $3,435, WR 100.0%, PF inf
+  MSFT: 4 trades, PnL $3,419, WR 75.0%, PF 34.58
+  GOOGL: 3 trades, PnL $-31, WR 66.7%, PF 0.97
+  NVDA: 2 trades, PnL $615, WR 100.0%, PF inf
+
+======================================================================
+PERMUTATION TEST
+======================================================================
+
+Real PnL: $195
+Running 200 permutation paths...
+  Path 1/200...
+  Path 51/200...
+  Path 101/200...
+  Path 151/200...
+
+Real PnL: $195
+Null mean PnL: $3,393
+Null std PnL: $4,967
+P-value: 0.7363
+Passed: False
+
+======================================================================
+VALIDATION SUMMARY
+======================================================================
+
+✓ Parameter sensitivity: See above
+✓ Baseline backtest: See above
+✓ Permutation test: See above
+
+Next: Review results and determine if strategy passes all criteria

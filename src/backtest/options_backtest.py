@@ -142,6 +142,7 @@ class OptionsBacktestResult:
     option_trades: pd.DataFrame
     stats: dict
     open_positions: list[dict] = field(default_factory=list)
+    dip_opens: list = field(default_factory=list)
 
     def summary(self) -> str:
         """Return a human-readable one-screen summary.
@@ -208,11 +209,19 @@ class _OptionsBacktester:
         self.reserve_deployed_tier1 = False
         self.deployed_levels: set[float] = set()
         self.prev_price: Optional[float] = None
+        
+        # LEAPS state tracking
+        self.leaps_below_sigma: bool = False  # Track if we've been below -1σ
+        self.leaps_entry_armed: bool = False  # Ready to enter after re-entry
 
         # Option ledger.
         self.open_legs: list[_OptionLeg] = []
         self.option_trades: list[_OptionTrade] = []
         self.core_trades: list[dict] = []
+        # Timestamps of core_dip deployments (the core sleeve's ledger only
+        # closes rows on trend-gate sells, which rarely fire — this list is
+        # the audit trail of dip-buy activity for window stats).
+        self.dip_opens: list[pd.Timestamp] = []
         self.premiums_collected = 0.0
         self.premiums_paid = 0.0
         self.n_itm_expiries = 0
@@ -287,6 +296,59 @@ class _OptionsBacktester:
         """
         rv = self.realized_vol()
         return None if rv is None else rv + self.cfg.vrp
+    
+    def _get_current_iv(self) -> Optional[float]:
+        """Get current IV estimate (using RV + VRP as proxy).
+        
+        Returns:
+            Annualized IV (decimal), or None if unavailable.
+        """
+        # In backtest, we use RV + VRP as a proxy for IV
+        # This is a simplification - in live trading, this would come from option chains
+        return self.pricing_sigma()
+    
+    def _calculate_iv_rank(self, bar: int, lookback: int = 252) -> Optional[float]:
+        """Calculate IV Rank (percentile of current IV in historical range).
+        
+        IV Rank = (Current IV - Min IV) / (Max IV - Min IV) over lookback period
+        
+        Args:
+            bar: Current bar index.
+            lookback: Lookback period in bars (default 252 = 1 year).
+            
+        Returns:
+            IV Rank in [0, 1], or None if insufficient data.
+        """
+        if bar < lookback:
+            return None
+        
+        # Get historical IV (using RV + VRP as proxy)
+        iv_history = []
+        for i in range(bar - lookback, bar + 1):
+            # Calculate RV at this point in history
+            arr = np.asarray(self.closes_buf, dtype=float)
+            if len(arr) < 21:
+                continue
+            recent = arr[-21:] if i == bar else arr[:-(len(arr) - i - 1)][-21:]
+            if len(recent) < 21:
+                continue
+            returns = np.diff(recent) / recent[:-1]
+            rv = float(np.std(returns, ddof=1) * math.sqrt(TRADING_DAYS_PER_YEAR))
+            iv = rv + self.cfg.vrp
+            iv_history.append(iv)
+        
+        if len(iv_history) < 50:  # Need minimum data
+            return None
+        
+        current_iv = iv_history[-1]
+        min_iv = min(iv_history)
+        max_iv = max(iv_history)
+        
+        if max_iv <= min_iv:
+            return 0.5  # Neutral if no variation
+        
+        iv_rank = (current_iv - min_iv) / (max_iv - min_iv)
+        return max(0.0, min(1.0, iv_rank))
 
     def _stamp(self, bar: int) -> pd.Timestamp:
         """Timestamp for a bar index.
@@ -298,6 +360,38 @@ class _OptionsBacktester:
             The bar's timestamp.
         """
         return self.index[bar]
+    
+    def _calculate_atr(self, bar: int, period: int = 14) -> Optional[float]:
+        """Calculate ATR (Average True Range) for position sizing.
+        
+        Args:
+            bar: Current bar index.
+            period: ATR period (default 14).
+            
+        Returns:
+            ATR value, or None if insufficient data.
+        """
+        # Get OHLC data from the frame
+        # For simplicity, we'll use close-to-close volatility as a proxy
+        # In a full implementation, we'd need High/Low data
+        if bar < period:
+            return None
+        
+        # Use the closes buffer to calculate a proxy ATR
+        # This is a simplification - in production, we'd use actual High/Low
+        arr = np.asarray(self.closes_buf, dtype=float)
+        if len(arr) < period + 1:
+            return None
+        
+        # Simple proxy: average true range ≈ daily volatility × price
+        recent = arr[-period:]
+        returns = np.diff(recent) / recent[:-1]
+        daily_vol = float(np.std(returns, ddof=1))
+        current_price = arr[-1]
+        
+        # ATR proxy ≈ daily vol × price
+        atr_proxy = daily_vol * current_price
+        return atr_proxy
 
     # --- Bar loop hooks ----------------------------------------------------
 
@@ -455,6 +549,7 @@ class _OptionsBacktester:
         cost = units * price
         self.cash -= cost
         self.shares += units
+        self.dip_opens.append(self._stamp(bar))
         self._log_core("core_dip", bar, units, price)
 
     # --- Option sleeve -------------------------------------------------------
@@ -484,12 +579,45 @@ class _OptionsBacktester:
         ):
             self._maybe_sell_cc(bar, price, sigma)
 
+        # LEAPS: buy at z <= -1.0σ with IV/RV < 1.1 AND IV Rank < 40%
+        # Wait for re-entry (price closes back above -1σ) to avoid falling knife
         if (
             cfg.allow_leaps
-            and regime is Regime.EXTREME_DISLOCATION
             and not any(l.structure == "leaps" for l in self.open_legs)
+            and self.state is not None
         ):
-            self._maybe_buy_leaps(bar, price, sigma)
+            z = self.state.z
+            
+            # Track if we've been below -1σ (for re-entry logic)
+            if z <= -cfg.leaps_buy_z:
+                self.leaps_below_sigma = True
+                self.leaps_entry_armed = False
+            elif self.leaps_below_sigma and z > -cfg.leaps_buy_z:
+                # Price has closed back above -1σ — arm the entry
+                self.leaps_entry_armed = True
+            
+            # Check if we should enter
+            should_enter = False
+            if cfg.leaps_reentry_required:
+                # Re-entry mode: wait for price to close back above -1σ
+                if self.leaps_entry_armed:
+                    should_enter = True
+            else:
+                # Touch mode: enter immediately when below -1σ
+                if z <= -cfg.leaps_buy_z:
+                    should_enter = True
+            
+            if should_enter:
+                # Check IV/RV filter (only buy when IV is low relative to RV)
+                iv = self._get_current_iv()
+                rv = self.realized_vol()
+                if iv is not None and rv is not None and rv > 0:
+                    iv_rv_ratio = iv / rv
+                    if iv_rv_ratio < cfg.leaps_iv_rv_max:
+                        # Check IV Rank filter (only buy when IV is historically cheap)
+                        iv_rank = self._calculate_iv_rank(bar)
+                        if iv_rank is not None and iv_rank < cfg.leaps_iv_rank_max:
+                            self._maybe_buy_leaps(bar, price, sigma)
 
     def _maybe_sell_pcs(self, bar: int, price: float, regime: Regime,
                         sigma: float) -> None:
@@ -537,9 +665,19 @@ class _OptionsBacktester:
         # backward-looking band stays above a crashed price for months.
         if price <= short_strike:
             return
+        
+        # Enforce minimum DTE (30+ days)
         dte = int(round(sum(dte_range) / 2))
+        if dte < cfg.pcs_dte_min:
+            dte = cfg.pcs_dte_min
+        
         tau = dte / 365.0
 
+        # Check delta constraint (max 0.25 delta for short leg)
+        short_delta = abs(bs_delta(price, short_strike, cfg.tbill_rate, sigma, tau, "put"))
+        if short_delta > cfg.pcs_delta_max:
+            return  # Delta too high, skip this spread
+        
         credit = (bs_price(price, short_strike, cfg.tbill_rate, sigma, tau, "put")
                   - bs_price(price, long_strike, cfg.tbill_rate, sigma, tau, "put"))
         if credit < MIN_PREMIUM:
@@ -610,10 +748,11 @@ class _OptionsBacktester:
         ))
 
     def _maybe_buy_leaps(self, bar: int, price: float, sigma: float) -> None:
-        """Buy deep-ITM LEAPS capped at leaps_cap_pct of equity.
+        """Buy deep-ITM LEAPS with ATR-based sizing.
 
         Strike solved so BS delta matches ``leaps_delta`` at the
-        ``leaps_min_years`` tenor; contracts sized against the cap.
+        ``leaps_min_years`` tenor; contracts sized using ATR method
+        (2% risk per trade) with 20% cap.
 
         Args:
             bar: Bar index.
@@ -629,8 +768,23 @@ class _OptionsBacktester:
         premium = bs_price(price, strike, cfg.tbill_rate, sigma, tau, "call")
         if premium <= 0:
             return
-        budget = equity * cfg.leaps_cap_pct
-        contracts = int(budget // (premium * self.cfg.contract_multiplier))
+        
+        # ATR-based sizing (2% risk per trade)
+        if cfg.leaps_use_atr:
+            # Calculate ATR for position sizing
+            atr = self._calculate_atr(bar, period=14)
+            if atr is not None and atr > 0:
+                # Risk 2% of equity per LEAPS position
+                risk_amount = equity * 0.02
+                stop_distance = atr * 2.0  # 2N ATR stop
+                contracts = int(risk_amount / (stop_distance * self.cfg.contract_multiplier))
+            else:
+                # Fallback to cap-based sizing
+                contracts = int((equity * cfg.leaps_cap_pct) // (premium * self.cfg.contract_multiplier))
+        else:
+            # Fallback to cap-based sizing
+            contracts = int((equity * cfg.leaps_cap_pct) // (premium * self.cfg.contract_multiplier))
+        
         if contracts < 1:
             return
         cost = premium * self.cfg.contract_multiplier * contracts
@@ -704,6 +858,7 @@ class _OptionsBacktester:
             if value is None:
                 continue
             if leg.structure == "put_credit_spread":
+                # TP at 50% of credit
                 if value <= leg.entry_premium * (1.0 - cfg.tp_fraction):
                     self._buy_back(leg, bar, value, "tp")
                     continue
@@ -1128,4 +1283,5 @@ def _build_options_result(
         option_trades=opt_df,
         stats=stats,
         open_positions=open_summary,
+        dip_opens=list(runner.dip_opens),
     )
