@@ -245,7 +245,7 @@ def vol_scaled_return(
     for i in range(n):
         entry_j, last_j = i + 1, i + horizon
         s = sig[i]
-        if entry_j >= n or last_j >= n or not np.isfinite(s):
+        if entry_j >= n or last_j >= n or not (np.isfinite(s) and s > 0):
             continue
         gross_i = c[last_j] / o[entry_j] - 1.0          # GROSS, no costs here
         vals[i] = gross_i / (s * sqrt_h)

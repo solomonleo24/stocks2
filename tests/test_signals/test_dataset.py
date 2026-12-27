@@ -1,0 +1,123 @@
+"""Tests for src.signals.dataset — candidate-trade (X, y) assembly."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.signals.dataset import Dataset, build_dataset
+
+
+def oscillating_bars(n=800, seed=3, dip_depth=6.0) -> pd.DataFrame:
+    """Deterministic sawtooth-ish tape guaranteeing repeated deep dips + triggers."""
+    rng = np.random.default_rng(seed)
+    base = 100 - dip_depth * np.sin(np.arange(n) / 7.0)
+    closes = base + rng.normal(0, 0.4, n)
+    opens = np.roll(closes, 1); opens[0] = closes[0]
+    highs = np.maximum(opens, closes) + 0.5
+    lows = np.minimum(opens, closes) - 0.5
+    idx = pd.bdate_range("2020-01-01", periods=n)
+    return pd.DataFrame({"Open": opens, "High": highs, "Low": lows,
+                         "Close": closes, "Volume": rng.integers(5e6, 2e7, n).astype(float)}, index=idx)
+
+
+LABEL_COLS = ["y_barrier", "y_ret", "y_meta"]
+
+
+def test_builds_aligned_clean_frames_from_frame():
+    df = oscillating_bars()
+    ds = build_dataset(ohlcv=df)
+    assert isinstance(ds, Dataset) and len(ds) > 0
+    # Index identity between X and y — the core matching guarantee.
+    assert ds.X.index.equals(ds.y.index)
+    # Cleaned: label columns carry no NaN on surviving rows.
+    assert ds.y[LABEL_COLS].notna().all().all()
+    # Audit/comparator plumbing lives on y only (never leaks into X).
+    for col in ("t_exit", "entry_price", "upper", "lower", "exit_price"):
+        assert col in ds.y.columns and col not in ds.X.columns
+
+
+def test_signals_only_rows_and_warmup_excluded():
+    df = oscillating_bars(n=400)
+    ds = build_dataset(ohlcv=df, z_col="z_20", z_threshold=-1.5, z_lookback=5)
+    # z_20 needs a 21-bar window + lookback; early bars can't be signals.
+    assert len(ds) > 0
+    assert ds.X.index.min() > df.index[60]
+
+
+def test_overlap_suppression_respects_open_trades():
+    """No two kept trades may overlap: each t_exit must precede later entries."""
+    df = oscillating_bars(seed=8)
+    ds_on = build_dataset(ohlcv=df, skip_overlapping_signals=True)
+    if len(ds_on) < 2:
+        pytest.skip("synthetic tape produced too few signals to exercise overlap")
+
+    exits = pd.DatetimeIndex(ds_on.y["t_exit"])
+    prev_exit = None
+    for ts, ex in zip(pd.DatetimeIndex(ds_on.X.index), exits):
+        if prev_exit is not None and ts <= prev_exit:
+            raise AssertionError(f"overlapping trade kept at {ts.date()} (prev exit {prev_exit.date()})")
+        prev_exit = ex
+
+    # With suppression off the same tape yields >= as many rows.
+    ds_off = build_dataset(ohlcv=df, skip_overlapping_signals=False)
+    assert len(ds_off) >= len(ds_on)
+
+
+def test_exactly_one_input_source_required():
+    with pytest.raises(ValueError):
+        build_dataset()                                    # neither
+    with pytest.raises(ValueError):
+        build_dataset(ticker="SPY", ohlcv=oscillating_bars(n=300))   # both
+
+
+def test_no_surviving_signals_raises_with_context():
+    n = 200                                                # flat tape => z never dips
+    idx = pd.bdate_range("2024-01-01", periods=n)
+    flat = pd.DataFrame({"Open": [100.0]*n, "High": [100.5]*n, "Low": [99.5]*n,
+                         "Close": [100.0]*n, "Volume": [1e7]*n}, index=idx)
+    with pytest.raises(ValueError, match="no candidate signal"):
+        build_dataset(ohlcv=flat)
+
+
+def test_barrier_units_flow_through_to_labels():
+    """profit/stop units and horizon must scale U/L widths consistently."""
+    df = oscillating_bars(seed=11)
+    ds = build_dataset(ohlcv=df, horizon=10, profit_units=0.5, stop_units=0.5)
+    upper_w = ds.y["upper"] - ds.y["entry_price"]
+    lower_w = ds.y["entry_price"] - ds.y["lower"]
+    ratio = (upper_w / lower_w).dropna()                   # symmetric units -> width 1:1
+    assert len(ratio) > 0
+    assert ((ratio - 1.0).abs() < 1e-9).all()
+
+    tight = (ds.y["y_barrier"] != 0).mean()                # small barriers hit more often...
+    loose = build_dataset(ohlcv=df, horizon=10, profit_units=3.0, stop_units=3.0)
+    loose_hits = (loose.y["y_barrier"] != 0).mean()
+    assert tight >= loose_hits * 0.8                       # direction check, sample-tolerant
+
+
+def test_market_close_enables_cross_sectional_columns():
+    df = oscillating_bars(seed=2, n=700)
+    rng = np.random.default_rng(99)
+    mkt = pd.Series(np.cumsum(rng.normal(0.4, 5.0, len(df))) + 4000, index=df.index)
+    ds = build_dataset(ohlcv=df, market_close=mkt)
+    cs_cols = ["corr_market_60", "beta_252", "resid_ret_5"]
+    assert all(c in ds.X.columns for c in cs_cols)
+    frac_nan = ds.X[cs_cols].isna().mean().max()           # live data, not placeholders
+    assert frac_nan < 0.5
+
+
+def test_no_zero_variance_feature_survives():
+    """Degenerate columns are dropped; every X column varies across rows."""
+    df = oscillating_bars(seed=5)
+    ds = build_dataset(ohlcv=df)
+    zero_var = [c for c in ds.X.columns if bool((ds.X[c].std(skipna=True) == 0).any())]
+    assert not zero_var, f"zero-variance columns survived cleaning: {zero_var}"
+
+
+def test_counts_and_identity_reported():
+    df = oscillating_bars(n=900)
+    ds = build_dataset(ohlcv=df, z_threshold=-1.2)
+    assert ds.n_signals_before_cleaning >= len(ds)         # cleaning only removes rows
+    assert ds.ticker == "custom"                           # built from a raw frame
