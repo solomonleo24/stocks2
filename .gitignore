@@ -47,3 +47,4 @@ src/agents/portfolio/reports/
 
 # Verdict agent generated reports
 src/agents/verdict/reports/
+.agents/cache/
