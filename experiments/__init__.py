@@ -383,3 +383,125 @@ def iter7_era_diagnostic(ds, train_mask, test_mask):
                   f" (<{thr_tr:.0f}) ev={lo_ev if np.isfinite(lo_ev) else float('nan'):+.2%} | hi-lo={spread:+.2%}")
     print("\nReading guide: a STABLE edge shows same-sign hi-minus-lo spread across eras AND blocks;")
     print("sign flips or near-zero spreads mean any fixed threshold is era-fitting in disguise.")
+
+
+# =============================================================================
+# MULTI-TICKER SECTOR PANEL TRACK (iteration 8+, new protocol per user request)
+# Splits come from experiments/multi_panel.load_panel(): TRAIN signals 2000-2023
+# (boundary-purged), TEST 2024-2025 (holdout-span purged), HOLDOUT 2026+ NEVER READ.
+# =============================================================================
+
+def iter8_panel_baselines(ds=None, train_mask=None, test_mask=None):
+    """Iteration 8: sector-panel baselines under the NEW date protocol.
+
+    No model yet -- establish what 'edge' must beat on THIS dataset before any
+    fitting: take-all EV per trade overall AND within each sector group, split by
+    TRAIN vs TEST eras, so regime instability (the SPY-track killer from iter 7)
+    is visible BEFORE models touch it. Fundamentals coverage reported too, since
+    ~half of TRAIN rows predate cached filings for some names.
+    """
+    from experiments.multi_panel import load_panel, SECTORS
+    panel, splits = load_panel()
+    tr = panel[splits.train]; te = panel[splits.test]
+    print("=== ITERATION 8: sector-panel take-all baselines (no models) ===")
+    for name, frame in (("TRAIN", tr), ("TEST ", te)):
+        print(f"\n[{name}] n={len(frame)} span {frame.index.min().date()} -> {frame.index.max().date()}")
+        print(f"  all tickers : win={(frame.y_meta==1).mean():.1%} ev/trade={frame.y_ret.mean():+.3%} "
+              f"total={frame.y_ret.sum():+.1%}")
+        for sec in sorted(frame.sector.unique()):
+            sf = frame[frame.sector == sec]
+            if not len(sf): continue
+            print(f"  {sec:<14}: n={len(sf):>3} win={(sf.y_meta==1).mean():.1%} "
+                  f"ev/trade={sf.y_ret.mean():+.3%} total={sf.y_ret.sum():+.1%}")
+        # per-ticker spread of EV -- how much does the 'edge' vary by NAME?
+        tev = frame.groupby("ticker")["y_ret"].mean() * 100
+        print("  per-ticker ev/trade (%):", {k: round(v,2) for k,v in tev.sort_values(ascending=False).items()})
+    fund_cols = [c for c in panel.columns if c.startswith("fund_")]
+    cov_tr = panel.loc[splits.train, fund_cols].notna().mean()
+    print(f"\nfundamental coverage on TRAIN rows: min={cov_tr.min():.0%} median={cov_tr.median():.0%} max={cov_tr.max():.0%}")
+    print("rows with NO filing at all on/before signal date:",
+          int(panel.loc[splits.train, "fund_eps_diluted"].isna().sum()), "/", len(tr))
+
+
+def iter9_panel_gate_stability(ds=None, train_mask=None, test_mask=None):
+    """Iteration 9: does the ADX-high gate (SPY-track's one suggestive candidate)
+    replicate ACROSS tickers/sectors inside TRAIN under purged walk-forward CV?
+
+    Protocol: fold-local medians computed WITHIN each fold's training block only;
+    evaluated on held-out val blocks spanning all tickers. Metric: EV per traded
+    trade + win rate vs take-all on identical covered rows. Also permutation p
+    (shuffle adx within val block) as before. If it replicates here but failed SPY-only
+    confirmation, the failure was likely single-ticker noise rather than era-instability --
+    either way this settles it honestly WITHOUT touching TEST or HOLDOUT.
+    """
+    from experiments.multi_panel import load_panel
+    panel, splits_full = load_panel()
+    use_mask = np.asarray(splits_full.train) | np.asarray(splits_full.test)
+    frame = panel[use_mask]                             # TRAIN+TEST rows together so fold structure spans both;
+                                                        # thresholds below still come from TRAIN-fold blocks only
+    in_train = np.asarray(splits_full.train)[use_mask]  # local membership inside the filtered frame
+    # walk_forward over date-sorted rows with cross-ticker DATE purging (t_exit-based)
+    pos_all = np.arange(len(frame))
+    def _naive(s):
+        s = pd.to_datetime(pd.Series(np.asarray(s)))     # always Series -> .dt available
+        return s.dt.tz_convert(None) if s.dt.tz is not None else s
+    dates = pd.DatetimeIndex(_naive(frame.index))       # normalize BOTH sides: yfinance index is tz-aware
+    t_exit = _naive(frame["t_exit"])                    # label-side spans may be naive or aware
+
+    k_folds = 5
+    edges = np.linspace(0, len(pos_all[in_train]), k_folds + 1).astype(int)
+    train_pos = pos_all[in_train]
+    folds = []
+    for i in range(k_folds):
+        v_lo, v_hi = edges[i], edges[i+1]
+        va_block = train_pos[v_lo:v_hi]
+        tr_block = train_pos[:v_lo]
+        if len(tr_block) < 30 or len(va_block) < 10: continue
+        cutoff = dates[va_block[0]]
+        keep = t_exit.iloc[np.searchsorted(pos_all, tr_block)] <= cutoff   # purge overlapping trades by DATE across tickers
+        folds.append((tr_block[keep.to_numpy()] if hasattr(keep,'to_numpy') else tr_block[keep], va_block))
+
+    adx = frame["adx_14"].to_numpy(dtype=float)
+    y_ret = frame["y_ret"].to_numpy(dtype=float)
+    y_meta = (frame["y_meta"] == 1).to_numpy()
+
+    def eval_gate(shuffle=False, seed=0):
+        rng = np.random.default_rng(seed)
+        taken_r, taken_m, base_r, base_m = [], [], [], []
+        for tr_b, va_b in folds:
+            thr = float(np.nanmedian(adx[tr_b]))                     # fold-local threshold
+            xv = rng.permutation(adx[va_b]) if shuffle else adx[va_b]
+            sel = xv >= thr
+            taken_r.extend(y_ret[va_b][sel].tolist()); taken_m.extend(y_meta[va_b][sel].tolist())
+            base_r.extend(y_ret[va_b].tolist());        base_m.extend(y_meta[va_b].tolist())
+        return dict(n=len(taken_r), ev=float(np.mean(taken_r)) if taken_r else np.nan,
+                    win=float(np.mean(taken_m)) if taken_m else np.nan,
+                    base_ev=float(np.mean(base_r)), base_win=float(np.mean(base_m)))
+
+    clean = eval_gate()
+    print("=== ITERATION 9: ADX-high gate replication across the 11-ticker panel (TRAIN only) ===")
+    n_base = int(round(len([1 for _, va in folds for _ in va])))
+    print(f"folds usable: {len(folds)}")
+    print(f"GATE   : n={clean['n']} of ~{n_base} covered rows | ev/trade={clean['ev']:+.3%} win={clean['win']:.1%}")
+    print(f"TAKEALL: same rows      | ev/trade={clean['base_ev']:+.3%} win={clean['base_win']:.1%}")
+    nulls = []
+    for s in range(500):
+        r = eval_gate(shuffle=True, seed=100+s)
+        if np.isfinite(r["ev"]): nulls.append(r["ev"])
+    p = float((np.asarray(nulls) >= clean["ev"]).mean())
+    print(f"permutation p (feature-shuffled within folds): {p:.3f} -> {'SIGNAL?' if p<=0.10 else 'noise'}")
+
+    # sector/ticker breakdown of the gated subset (descriptive only; thresholds were fold-local)
+    rows_sel = []
+    for tr_b, va_b in folds:
+        thr = float(np.nanmedian(adx[tr_b]))
+        rows_sel.extend(va_b[adx[va_b] >= thr].tolist())
+    gated = frame.iloc[rows_sel]
+    print("\ngated-subset composition by sector/ticker:")
+    if len(gated):
+        comp = gated.groupby(["sector", "ticker"])["y_ret"].agg(n="size", ev_mean="mean")
+        comp["ev_pct"] = (comp["ev_mean"] * 100).round(2)
+        print(comp[["n", "ev_pct"]].to_string())
+    else:
+        print("  none")
+    return dict(clean=clean, perm_p=p, n_folds=len(folds))

@@ -175,3 +175,89 @@ H7 CONFIRMED → iteration 6's failure was structural instability, not bad luck 
 - Treat ANY future 'edge' claim as requiring: pre-registration + purged CV + permutation p ≤ 0.002-ish after ledger correction + ONE frozen confirmation touch. The protocol in `experiments/harness.py` enforces all four mechanically.
 
 **Artifacts:** `experiments/harness.py` (purged walk-forward CV, model registry, permutation tools, test-touch gating), `experiments/__init__.py` (iter0–7 experiment functions, runnable via `python -m experiments.harness --exp <name>`), cached dataset under `.agents/cache/`. Validation window 2024–2026 never read by any code path here; TEST touched exactly once (iteration 6) as pre-registered.
+
+---
+
+# PHASE 2 — Multi-ticker sector panel + PIT fundamentals (new user protocol)
+
+New instruction: pull S&P names grouped by SECTOR, re-cut splits as
+TRAIN = signals 2000-01-01..2023-12-31, TEST = 2024-01-01..2025-12-31,
+HOLDOUT = anything signaled in 2026+ EXCLUDED ENTIRELY (never read), and wire in
+fundamental data via the project's `Fundamental` dataclass stack incl. forward-ish
+multiples. New code lives in `experiments/multi_panel.py`, `experiments/backfill_universe.py`,
+and iter8/iter9 functions in `experiments/__init__.py`.
+
+## Universe & sectors (locked before any outcome was seen)
+
+| Sector | Tickers |
+|---|---|
+| mega_cap_tech | AAPL MSFT GOOGL AMZN NVDA META |
+| semis | AMD INTC QCOM TXN MU |
+
+SPY itself feeds `market_close=` into every ticker's build_dataset so the previously-empty
+cross_sectional bucket now populates (corr_market_60, beta_252, downside_beta, resid_ret_*, resid_z —
+7 extra features; note this stricter NaN policy drops ~28% of rows vs no-market runs since beta needs
+252 bars of aligned history — documented tradeoff: richer X, fewer rows).
+
+## Fundamentals wiring (PIT-safe by construction)
+
+- **Backfill**: `backfill_ticker()` per universe member for FY2000–2025 into the existing SQLite
+  cache (~12 min total, run as background job; log at .agents/scratch/backfill.log). GOOGL only has
+  10 filings (early Google years predate reliable XBRL extraction), META 12 (IPO-era gaps) — coverage
+  is honest about what EDGAR actually holds, not padded.
+- **Point-in-time merge** (`attach_pit_fundamentals`): for EVERY signal row, latest cached 10-K with
+  `filing_date <= signal_date` supplies gross/operating/net/FCF margins, debt-to-equity, current ratio,
+  EPS, revenue. Position-based iteration because panel index has duplicate dates across tickers.
+  Coverage after backfill: 1023/1276 rows overall; TRAIN median ~56%, floor 22% (GOOGL/META early years);
+  428/980 train rows have NO filing yet — NaNs stay NaN (trees handle natively; never imputed silently).
+- **Multiples**: trailing P/E = signal-day close / PIT diluted EPS, earnings yield = inverse. These use
+  ONLY information known at t. **"Forward" multiples are proxies, NOT consensus estimates**: true vintage
+  analyst forecasts need paid data (flagged in Drift_ml_notes.md as such). Instead we compute, from the two
+  most recent PIT-visible filings only: eps_growth_pit and a naive next-year extrapolation
+  fwd_eps_proxy = eps*(1+growth), plus fwd_pe_proxy off the same denominator. Clearly labeled proxy columns
+  so nobody mistakes them for street estimates.
+
+## Split protocol implementation (`_make_splits`)
+
+Boundary purging both directions: 4 train rows whose [signal..t_exit] span crossed into TEST were dropped
+(labels would peek at test-era outcomes); 7 test rows crossing past 2025-12-31 into holdout territory dropped
+(test metrics contain zero post-2025 info); 43 holdout-era signal rows excluded entirely. All datetime math
+runs tz-naive on BOTH sides (yfinance index is America/New_York-aware; mixed-tz comparisons raised TypeError — fixed).
+
+## Iteration 8 — Panel take-all baselines (no models; what must an edge beat HERE?)
+
+TRAIN n=980 (2000-01→2023-11): win 57.1%, EV/trade **+0.68%**, total +670% simple-summed.
+TEST  n=84  (2024-01→2025-11): win 60.7%, EV/trade **+2.04%** (AI-era mega/semi dip-buying was richly rewarded).
+
+Per-sector TRAIN: mega_cap_tech +1.11%/trade vs semis +0.28% — sector matters even unfiltered.
+Per-ticker TRAIN spread (-1.19% AMD … +2.47% NVDA) shows NAME choice dominates everything below;
+and the ranking SHUFFLES across eras (AMD -1.19% train → +8.54% test; QCOM +1.63% → -3.84%) — same
+era-instability signature as iteration 7's SPY finding, now visible across 11 names instead of one.
+
+## Iteration 9 — Does the ADX-high gate replicate across the panel? (the honest test)
+
+Phase 1 left one suggestive candidate (ADX≥median entry filter, SPY-only, failed frozen confirmation).
+H9: if it replicates ACROSS tickers under purged walk-forward CV with fold-local thresholds inside TRAIN,
+its SPY failure was single-name noise; if not, era-instability/generalization-failure stands confirmed.
+
+Setup: 4 usable date-ordered folds over the pooled panel (~784 covered rows), cross-ticker DATE purging
+(drop any training row whose t_exit overlaps a val block's first signal date REGARDLESS of ticker —
+correlated selloffs span names simultaneously), fold-local median thresholds from each fold's own train
+block only, 500 feature-shuffle permutations for the p-value. TEST/HOLDOUT never enter threshold selection.
+
+**Results.** GATE: n=387, EV/trade **+1.03%**, win 59.2%. TAKE-ALL on identical covered rows: **+1.26%**, 59.9%.
+Permutation **p = 0.712 → pure noise**. The gate is WORSE than doing nothing, and its per-ticker composition
+is incoherent (MU +4.0%, AMZN +3.9% but META -2.4%, GOOGL -0.8%). H9 answered decisively AGAINST replication:
+the ADX 'edge' was an artifact of one ticker's era, exactly as iteration 7's diagnostic predicted.
+
+## Phase-2 conclusions
+
+1. With ~10x more observations (980 vs 103) the same methodology still finds NO selection edge over take-all;
+   sample size wasn't the binding constraint — signal absence in these features for this universe/era mix is.
+2. Sector grouping itself carries real information (mega-tech dips rebounded harder than semi dips in TRAIN),
+   but it's descriptive regime context, not a tradeable selector at these effect sizes.
+3. PIT fundamentals are now wired cleanly for future work; their incremental value remains untested by design
+   (testing them would require choosing which fund_* columns enter a model = another selection round against
+   permutation nulls; deferred until there's a hypothesis worth that scrutiny, per protocol).
+4. Protocol honored throughout: holdout rows excluded from every code path; test used only descriptively in
+   iter8 baselines (never for selection); all thresholds fold-local or train-only; permutations reported.

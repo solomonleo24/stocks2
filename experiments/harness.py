@@ -241,9 +241,15 @@ def main():
     print(f"[harness] rows={len(ds)} features={ds.X.shape[1]} "
           f"train={train_mask.sum()} test={test_mask.sum()} val(untouched)={(~(train_mask|test_mask)).sum()}")
     if args.exp:
+        import inspect
         import experiments as ex
         fn = getattr(ex, args.exp)
-        fn(ds, train_mask, test_mask)
+        params = inspect.signature(fn).parameters
+        # panel-track experiments declare (ds=None, train_mask=None, test_mask=None) and ignore them
+        if all(p.default is None for p in params.values()):
+            fn()
+        else:
+            fn(ds, train_mask, test_mask)
 
 
 if __name__ == "__main__":

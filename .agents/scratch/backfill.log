@@ -1,0 +1,42 @@
+python-dotenv could not parse statement starting at line 6
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] AAPL (mega_cap_tech): requested 26 FYs 2000-2025, stored 25
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] MSFT (mega_cap_tech): requested 16 FYs 2000-2015, stored 16
+[backfill] GOOGL (mega_cap_tech): requested 26 FYs 2000-2025, stored 10
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] AMZN (mega_cap_tech): requested 26 FYs 2000-2025, stored 24
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] NVDA (mega_cap_tech): requested 26 FYs 2000-2025, stored 24
+Backfill failed for META FY2016: Server error '504 Gateway Time-out' for url 'https://www.sec.gov/Archives/edgar/data/1326801/000132680116000043/fb-20151231.xsd'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/504
+[backfill] META (mega_cap_tech): requested 26 FYs 2000-2025, stored 12
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] AMD (semis): requested 26 FYs 2000-2025, stored 24
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] INTC (semis): requested 24 FYs 2000-2024, stored 25
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] QCOM (semis): requested 26 FYs 2000-2025, stored 26
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] TXN (semis): requested 25 FYs 2000-2024, stored 22
+/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/edgar/company_reports/_base.py:170: FutureWarning: This filing has no XBRL attachments, so there are no financial statements to read from it. This is a property of the filing, not of the form — SEC phased XBRL in between 2009 and 2011, and filings from before then carry none.
+This returns None today and raises XBRLFilingWithNoXbrlData in edgartools 6.0. Set EDGARTOOLS_STRICT_ERRORS=1 to get the 6.0 behaviour now.
+  return Financials.extract(self._filing)
+[backfill] MU (semis): requested 26 FYs 2000-2025, stored 26
+[backfill] universe done in 714s
