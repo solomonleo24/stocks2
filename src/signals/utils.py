@@ -1,18 +1,74 @@
-"""Shared helpers for close-based sandbox strategies.
+"""Shared helpers for signal features and close-based sandbox strategies.
 
 The backtest engine evaluates twice per bar (open on the prior bar's
 fitted state, then close on a fit that includes the current bar) and
-only ``technical.raw.close`` is populated. These helpers normalize the
-"what is the previous close relative to the price being evaluated?"
-question across both evaluation points.
+only ``technical.raw.close`` is populated. The scalar helpers below
+normalize the "what is the previous close relative to the price being
+evaluated?" question across both evaluation points; :func:`ta_in` /
+:func:`ta_out` bridge pandas frames to/from the TA-Lib indicator library
+used by the feature builders in this package.
 """
 
 from __future__ import annotations
 
-TRADING_DAYS_PER_YEAR = 252
-
 import numpy as np
 import pandas as pd
+
+TRADING_DAYS_PER_YEAR = 252
+
+
+# ====================================================================
+# TA-Lib bridges — used by the features_* builder modules
+# ====================================================================
+
+def ta_in(series_or_array) -> np.ndarray:
+    """Coerce a pandas Series/array into a C-contiguous float64 array for TA-Lib.
+
+    Fails loudly when interior NaNs are present: several TA-Lib rolling
+    statistics (STDDEV, SKEW, KURTOSIS, CORREL, BETA, ...) silently poison
+    every later output once a mid-window NaN enters their accumulators,
+    so gap-free input is a hard precondition. Leading structural NaNs
+    (e.g. the first ``pct_change`` bar before warmup ends) are allowed and
+    recover cleanly.
+
+    Args:
+        series_or_array: Anything convertible to a float64 numpy array
+            (pandas Series with any dtype included).
+
+    Returns:
+        C-contiguous float64 ndarray.
+
+    Raises:
+        ValueError: If finite values exist but a non-finite value appears
+            after them (interior gap).
+    """
+    arr = np.ascontiguousarray(np.asarray(series_or_array, dtype=float))
+    finite = np.isfinite(arr)
+    if finite.any() and not finite.all():
+        first = int(np.argmax(finite))
+        if not finite[first:].all():
+            raise ValueError(
+                "TA-Lib input has interior NaN/inf values; TA-Lib rolling "
+                "statistics do not tolerate mid-series gaps. Reindex/fill "
+                "the input or drop the offending bars before calling."
+            )
+    return arr
+
+
+def ta_out(result, index: pd.Index) -> pd.Series:
+    """Wrap a TA-Lib output array as a Series aligned to the feature frame.
+
+    Args:
+        result: TA-Lib return value (ndarray, scalar-backed 1-D array, or
+            tuple of such arrays — only the first element is taken).
+        index: The feature frame's DatetimeIndex.
+
+    Returns:
+        Float64 Series sharing ``index``; preserves TA-Lib's NaN warmup.
+    """
+    if isinstance(result, tuple):
+        result = result[0]
+    return pd.Series(np.asarray(result, dtype=float), index=index)
 
 
 def closes_before(closes: np.ndarray, price: float) -> np.ndarray:
@@ -139,37 +195,12 @@ def rolling_daily_sigma(seq: np.ndarray, window: int) -> float:
     rets = np.diff(closes) / closes[:-1]
     return float(np.std(rets, ddof=1))
 
-def wilder_smooth(series: "pd.Series", n: int) -> "pd.Series":  # noqa: F821
-    """Wilder's smoothing (RMA): EMA with alpha = 1/n, NaN until warmup.
-
-    The first ``n - 1`` values are NaN. Note this uses the true Wilder
-    decay constant alpha = 1/n via ``ewm(alpha=...)``, which differs from
-    the legacy ADX/ATR calculations in ``src/technical/calculations.py``
-    that use ``span=n``. Shared by ADX, RSI, ATR and MFI feature builders.
-
-    Args:
-        series: Dense input series (no leading NaNs).
-        n: Smoothing length in bars.
-
-    Returns:
-        Smoothed series aligned with ``series`` (NaN over warmup).
-    """
-    return series.ewm(alpha=1.0 / n, adjust=False, min_periods=n).mean()
-
-
-def true_range(high: "pd.Series", low: "pd.Series", close: "pd.Series") -> "pd.Series":  # noqa: F821
-    """True range per bar; bar 0 is NaN because there is no previous close."""
-    prev_close = close.shift(1)
-    parts = pd.concat(  # type: ignore[name-defined]
-        [(high - low), (high - prev_close).abs(), (low - prev_close).abs()], axis=1
-    )
-    return parts.max(axis=1)
-
-
 def safe_div(num, den):
     """Element-wise division mapping a zero denominator to NaN.
 
-    Accepts Series or raw arrays for both arguments.
+    Accepts Series or raw arrays for both arguments; a zero denominator
+    yields NaN rather than +/-inf in every case so downstream finite-value
+    cleaning sees one consistent missing-value marker.
 
     Args:
         num: Numerator (Series or array-like).
@@ -178,10 +209,11 @@ def safe_div(num, den):
     Returns:
         Result with the numerator's index when it is a Series.
     """
-    if isinstance(den, pd.Series):  # type: ignore[name-defined]
+    if isinstance(den, pd.Series):
         den = den.replace(0, np.nan)
     else:
-        den = np.asarray(den, dtype=float)
+        den_arr = np.asarray(den, dtype=float)
+        den = np.where(den_arr == 0.0, np.nan, den_arr)
     with np.errstate(divide="ignore", invalid="ignore"):
         out = num / den
     return out

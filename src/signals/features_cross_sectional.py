@@ -5,14 +5,27 @@ feature here needs an external reference (index returns, universe peers, or
 sector membership). This module provides the machinery; callers supply inputs.
 
 Implemented given a market close series (e.g. SPY):
-    * ``corr_market_60`` — trailing correlation of daily returns with the index.
-    * ``beta_252`` / ``downside_beta`` — trailing regression sensitivity;
-      downside beta uses only negative-market-move days (fit through t, so
-      bar-t values use returns through t exclusively).
+    * ``corr_market_60`` — trailing correlation of daily returns with the
+      index, via TA-Lib CORREL.
+    * ``beta_252`` / ``downside_beta`` — trailing regression sensitivity via
+      TA-Lib BETA; downside beta uses only negative-market-move days and
+      stays on manual partial-covariance algebra because zero-filled windows
+      have no TA-Lib counterpart (fit through t, so bar-t values use returns
+      through t exclusively).
     * ``resid_ret_{1,5,20}`` / ``resid_z`` — return beyond the fitted
-      beta x market move, summed over horizons and z-scored against its own
-      trailing mean/std (no lookahead: fit and prediction share information
-      set as of bar t).
+      beta x market move (the 60-bar beta itself comes from TA-Lib BETA),
+      aggregated over horizons and z-scored against its own trailing
+      mean/std (no lookahead: fit and prediction share information set as of
+      bar t).
+
+TA-Lib safety note: CORREL/BETA silently emit zeros (and the moment-based
+accumulators poison permanently) when a window contains an interior NaN
+pair, which market reindexing can create when the index gaps more than the
+ffill limit. Every two-series call here therefore masks its output to
+pairwise-clean windows first, restoring the package's "NaN when undefined"
+contract exactly. The residual aggregations then run on pandas rolling with
+min_periods for the same reason — the masked residual series may carry holes
+that TA-Lib accumulators would not survive.
 
 Deferred until data sources exist (documented, not silently skipped):
     * ``idio_vol`` — market *and* sector residualization.
@@ -31,53 +44,102 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import talib
 
-from src.signals.utils import safe_div
+from src.signals.utils import safe_div, ta_out
 
 __all__ = [
-    "feat_cross_sectional",
     "add_universe_ranks",
+    "feat_cross_sectional",
     "universe_percentile",
 ]
 
 
-def _roll_mean(x: pd.Series, n: int, min_obs: int | None = None) -> pd.Series:
-    """Rolling mean; requires ``min_obs`` (default ``n``) finite values."""
-    return x.rolling(n, min_periods=min_obs if min_obs is not None else n).mean()
+def _pair_clean_mask(x: pd.Series, y: pd.Series, window: int) -> pd.Series:
+    """Boolean mask: True where the trailing ``window`` has no NaN/inf pair.
 
-
-def _roll_var(x: pd.Series, n: int) -> pd.Series:
-    """Sample rolling variance with the same n/(n-1) scaling as :func:`_roll_cov`.
-
-    Keeps beta ratios exact when regressing a series on itself: cov(x,x)
-    under _roll_cov equals this variance bar for bar.
+    TA-Lib's CORREL/BETA do not degrade gracefully on gap-containing windows
+    (silent zeros / poisoned accumulators), so outputs are masked with this
+    to reproduce strict pairwise-complete-sample semantics. Windows with too
+    few observations mask out too — they are warmup NaNs anyway.
     """
-    mu = x.rolling(n, min_periods=n).mean()
-    m2 = (x * x).rolling(n, min_periods=n).mean()
-    pop_var = m2 - mu * mu
-    return pop_var * n / (n - 1)
+    bad = (~np.isfinite(x.to_numpy(dtype=float))) | (~np.isfinite(y.to_numpy(dtype=float)))
+    bad_count = pd.Series(bad.astype(float), index=x.index).rolling(window, min_periods=window).sum()
+    return bad_count.fillna(1.0) == 0.0
 
 
-def _roll_cov(x: pd.Series, y: pd.Series, n: int, min_obs: int | None = None) -> pd.Series:
-    """Sample rolling covariance via E[xy] - E[x]E[y], ddof=1.
+def _ta_pair(func_name: str, x: np.ndarray, y: np.ndarray, window: int, index: pd.Index) -> pd.Series:
+    """Run a two-series TA-Lib function and NaN-mask every non-clean window."""
+    raw = getattr(talib, func_name)(x, y, timeperiod=window)
+    out = ta_out(raw, index)
+    xs, ys = pd.Series(x, index=index), pd.Series(y, index=index)
+    out[~_pair_clean_mask(xs, ys, window)] = np.nan
+    return out
 
-    Rows where either series is NaN propagate as NaN inside the product;
-    the window only completes once enough paired observations exist.
+
+def feat_cross_sectional(df: pd.DataFrame, market_close: pd.Series | None = None) -> pd.DataFrame:
+    """Compute cross-sectional features for one ticker versus the market.
+
+    Args:
+        df: Normalized OHLCV frame with Close (at minimum), indexed by date,
+            oldest first. Input must be gap-free; leading warmup NaNs are fine.
+        market_close: Market index closes (e.g. SPY); reindexed onto
+            ``df.index``. When None, all-NaN placeholder columns are emitted
+            so downstream consumers keep a stable schema.
+
+    Returns:
+        Feature DataFrame aligned with ``df`` (same length and index); NaN
+        during warmup or entirely NaN when no market series was supplied.
     """
-    mp = min_obs if min_obs is not None else n
-    mx = x.rolling(n, min_periods=mp).mean()
-    my = y.rolling(n, min_periods=mp).mean()
-    mxy = (x * y).rolling(n, min_periods=max(mp, 2)).mean()
-    cov_pop = mxy - mx * my
-    # Scale population moments to sample covariance: n / (n - 1).
-    return cov_pop * n / (n - 1)
+    idx = df.index
+    c = df["Close"]
+    cols = ["corr_market_60", "beta_252", "downside_beta",
+            "resid_ret_1", "resid_ret_5", "resid_ret_20", "resid_z"]
+
+    if market_close is None:
+        return pd.DataFrame({col: np.nan for col in cols}, index=idx)
+
+    sret = c.pct_change()
+    mret = pd.Series(market_close).reindex(c.index).ffill(limit=5).pct_change()
+
+    # TA-Lib CORREL/BETA on aligned daily returns; masked to pairwise-clean
+    # windows so market gaps surface as NaN instead of silent zeros.
+    corr = _ta_pair("CORREL", sret.to_numpy(dtype=float), mret.to_numpy(dtype=float), 60, idx)
+    beta_252 = _ta_pair("BETA", sret.to_numpy(dtype=float), mret.to_numpy(dtype=float), 252, idx)
+    beta60 = _ta_pair("BETA", sret.to_numpy(dtype=float), mret.to_numpy(dtype=float), 60, idx)
+
+    resid = sret - beta60 * mret          # NaN wherever the beta window wasn't clean
+
+    # Downside beta: covariance with negative market moves over their variance.
+    # Zero-filled windows keep alignment but may hold few valid pairs early —
+    # partial-sample covariance has no TA-Lib counterpart, stays manual.
+    dn_m = mret.where(mret < 0, 0.0)      # zeros on flat/up days
+    dn_cov = _roll_cov_partial(sret, dn_m, 60, min_obs=40)
+    dn_var = dn_m.pow(2).rolling(60, min_periods=40).mean()
+    downside_beta = safe_div(dn_cov, dn_var)   # zero den -> NaN
+
+    feats = {
+        "corr_market_60": corr,
+        "beta_252": beta_252,
+        "downside_beta": downside_beta,
+        "resid_ret_1": resid,
+        # Residual aggregations run on pandas rolling (min_periods semantics):
+        # the masked residual can carry mid-series holes that TA-Lib
+        # accumulators would not survive.
+        "resid_ret_5": resid.rolling(5, min_periods=5).sum(),
+        "resid_ret_20": resid.rolling(20, min_periods=20).sum(),
+        "resid_z": safe_div(resid - resid.rolling(63, min_periods=63).mean(),
+                            resid.rolling(63, min_periods=63).std(ddof=1)),
+    }
+    return pd.DataFrame(feats, index=idx)
 
 
 def _roll_cov_partial(x: pd.Series, y: pd.Series, n: int, min_obs: int) -> pd.Series:
     """Covariance over a fixed window tolerating fewer than ``min_obs`` valid pairs.
 
     Used for downside statistics where zero-filling keeps windows aligned but
-    early bars may still have few negative-market days.
+    early bars may still have few negative-market days. No TA-Lib equivalent —
+    partial-sample covariance is not an indicator in the library.
     """
     both = x.notna() & y.notna()
     xy = (x * y).where(both)
@@ -89,68 +151,6 @@ def _roll_cov_partial(x: pd.Series, y: pd.Series, n: int, min_obs: int) -> pd.Se
     mxy = xy.rolling(n, min_periods=min_obs).sum() / cnt.replace(0, np.nan)
     cov_pop = mxy - mx * my
     return cov_pop * cnt / (cnt - 1).replace(0, np.nan)
-
-
-def feat_cross_sectional(df: pd.DataFrame, market_close: pd.Series | None = None) -> pd.DataFrame:
-    """Compute cross-sectional features for one ticker versus the market.
-
-    Args:
-        df: Normalized OHLCV frame with Close (at minimum), indexed by date,
-            oldest first.
-        market_close: Market index closes (e.g. SPY); reindexed onto
-            ``df.index``. When None, all-NaN placeholder columns are emitted
-            so downstream consumers keep a stable schema.
-
-    Returns:
-        Feature DataFrame aligned with ``df`` (same length and index); NaN
-        during warmup or entirely NaN when no market series was supplied.
-    """
-    c = df["Close"]
-    cols = ["corr_market_60", "beta_252", "downside_beta",
-            "resid_ret_1", "resid_ret_5", "resid_ret_20", "resid_z"]
-
-    if market_close is None:
-        return pd.DataFrame({col: np.nan for col in cols}, index=df.index)
-
-    sret = c.pct_change()
-    mret = pd.Series(market_close).reindex(c.index).ffill(limit=5).pct_change()
-
-    # Rolling covariance against the market on aligned dates. DataFrame
-    # .rolling().cov() returns MultiIndex columns; explicit moments are used
-    # instead (sample covariance via the E[xy] - E[x]E[y] identity).
-    joint_cov = _roll_cov(sret, mret, 60)
-    m_var = _roll_var(mret, 60)
-    beta60 = safe_div(joint_cov, m_var.replace(0, np.nan))
-    resid = sret - beta60 * mret
-
-    r_sd = sret.rolling(60, min_periods=60).std(ddof=1)
-    m_sd = mret.rolling(60, min_periods=60).std(ddof=1)
-    corr = safe_div(joint_cov, (r_sd * m_sd).replace(0, np.nan))
-
-    # Trailing full-year beta from a dedicated 252-bar window.
-    cov_252 = _roll_cov(sret, mret, 252)
-    var_252 = _roll_var(mret, 252)
-    beta_252 = safe_div(cov_252, var_252.replace(0, np.nan))
-
-    # Downside beta: covariance with negative market moves over their variance.
-    dn_m = mret.where(mret < 0, 0.0)          # zeros on flat/up days so windows stay aligned
-    dn_cov = _roll_cov_partial(sret, dn_m, 60, min_obs=40)
-    dn_var = _roll_mean(dn_m * dn_m, 60, min_obs=40)
-    downside_beta = safe_div(dn_cov, dn_var.replace(0, np.nan))
-
-    mu = resid.rolling(63, min_periods=63).mean()
-    sd = resid.rolling(63, min_periods=63).std(ddof=1)
-
-    feats = {
-        "corr_market_60": corr,
-        "beta_252": beta_252,
-        "downside_beta": downside_beta,
-        "resid_ret_1": resid,
-        "resid_ret_5": resid.rolling(5, min_periods=5).sum(),
-        "resid_ret_20": resid.rolling(20, min_periods=20).sum(),
-        "resid_z": safe_div(resid - mu, sd),
-    }
-    return pd.DataFrame(feats, index=df.index)
 
 
 def universe_percentile(value: float, cross_section: dict[str, float]) -> float:

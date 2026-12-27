@@ -11,9 +11,15 @@ The groups themselves live in ``features_drift_trend``,
 ``features_stretch_reversal``, ``features_mean_reversion``,
 ``features_vol_tail_risk``, ``features_volume_liquidity`` and
 ``features_cross_sectional``; import those directly for fine-grained use.
+Indicator math is delegated to **TA-Lib** wherever an equivalent function
+exists (see each group module's docstring for its mapping and the handful of
+remaining custom pieces); :func:`feature_frame` — the X-assembly entry point
+— just calls into those TA-Lib-backed builders.
 
 Contract (all groups): output length equals input length, warmup/undefined
 bars are NaN, and bar-t values use data through bar t only (no lookahead).
+Input columns must be gap-free (no interior NaN) — a hard precondition of
+TA-Lib's rolling accumulators, enforced by ``utils.ta_in``.
 """
 
 from __future__ import annotations
