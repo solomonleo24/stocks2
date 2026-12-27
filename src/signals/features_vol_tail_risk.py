@@ -61,8 +61,10 @@ def feat_vol_tail_risk(df: pd.DataFrame) -> pd.DataFrame:
     feats["gk_vol"] = np.sqrt(gk_var.clip(lower=0)) * np.sqrt(TRADING_DAYS_PER_YEAR)
 
     # --- downside vol and shape statistics -----------------------------------------------
+    # Downside vol from negative returns only. min_periods must sit BELOW the
+    # ~half-of-days expectation (≈28 in 60); at 30 it NaN'd most real windows.
     neg_rets = rets.where(rets < 0)
-    feats["downside_vol_60"] = neg_rets.rolling(60, min_periods=30).std(ddof=1) * np.sqrt(
+    feats["downside_vol_60"] = neg_rets.rolling(60, min_periods=20).std(ddof=1) * np.sqrt(
         TRADING_DAYS_PER_YEAR
     )
     roll60 = rets.rolling(60, min_periods=30)

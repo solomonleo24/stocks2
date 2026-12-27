@@ -121,3 +121,52 @@ def test_counts_and_identity_reported():
     ds = build_dataset(ohlcv=df, z_threshold=-1.2)
     assert ds.n_signals_before_cleaning >= len(ds)         # cleaning only removes rows
     assert ds.ticker == "custom"                           # built from a raw frame
+
+# ---------------------------------------------------------------------------
+# Raw lookback windows + strict NaN removal
+# ---------------------------------------------------------------------------
+
+def test_raw_window_shape_content_and_alignment():
+    df = oscillating_bars(n=600)
+    ds = build_dataset(ohlcv=df, lookback_bars=40)
+    assert ds.lookback_bars == 40
+    w = ds.raw_windows
+    assert w.shape == (len(ds), 40, 5)                       # rows x bars x OHLCV channels
+    assert np.isfinite(w).all()                               # complete windows only
+
+    i = len(ds) - 1
+    signal_ts = ds.X.index[i]
+    pos = df.index.get_loc(signal_ts)
+    expected_block = df[["Open", "High", "Low", "Close", "Volume"]].iloc[pos - 39:pos + 1].to_numpy(dtype=float)
+    np.testing.assert_allclose(w[i], expected_block)          # window ends WITH signal day
+
+    frame = ds.window_frame(i)
+    assert list(frame.columns) == ["Open", "High", "Low", "Close", "Volume"]
+    assert frame.index[-1] == signal_ts                        # labeled with real trading days
+
+
+def test_nan_rows_dropped_consistently_across_x_y_and_window():
+    """A row removed for NaN/incomplete-window vanishes from ALL three artifacts."""
+    df = oscillating_bars(n=600)
+    strict = build_dataset(ohlcv=df, lookback_bars=40)
+    assert not strict.X.isna().any(axis=None), "NaN survived in X"
+    numeric = strict.y.select_dtypes("number")
+    assert not numeric.isna().any(axis=None), "NaN survived in y numerics"
+    assert strict.raw_windows.shape[0] == len(strict)          # windows track rows exactly
+
+    # With a tiny lookback requirement nothing extra should drop vs. large-ish;
+    # but forcing an impossible lookback must either drop early signals or raise.
+    huge = build_dataset(ohlcv=df, lookback_bars=len(df) - 5) if len(df) > 20 else None
+    if huge is not None:
+        # Only signals deep enough in history survive (pos+1 >= L).
+        deep = [df.index.get_loc(ts) + 1 >= huge.lookback_bars for ts in huge.X.index]
+        assert all(deep)
+
+
+def test_early_signals_without_full_window_are_excluded():
+    """Signal days near the series start cannot form complete raw windows."""
+    df = oscillating_bars(n=600)
+    short = build_dataset(ohlcv=df, lookback_bars=300)
+    if len(short):
+        first_pos = min(df.index.get_loc(ts) for ts in short.X.index)
+        assert first_pos + 1 >= 300

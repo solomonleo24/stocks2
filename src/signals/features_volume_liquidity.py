@@ -63,8 +63,11 @@ def feat_volume_liquidity(df: pd.DataFrame) -> pd.DataFrame:
     mf_neg = mf.where(down_days).abs().fillna(0.0)   # magnitude of flow on down days
     pos_sum = mf_pos.rolling(14, min_periods=14).sum()
     neg_sum = mf_neg.rolling(14, min_periods=14).sum()
+    # Classic RSI-style money-flow ratio on rolling inflow/outflow sums:
+    # pure outflow -> ratio 0 -> MFI 0 (a real state, not a fake floor);
+    # pure inflow handled explicitly below so it reports 100 rather than NaN.
     mfi = 100 - 100 / (1 + pos_sum / neg_sum.replace(0, np.nan))
-    mfi[mf_pos == 0] = np.nan   # no inflow bars -> undefined rather than a fake floor
+    mfi[(pos_sum > 0) & (neg_sum == 0)] = 100.0
     feats["mfi_14"] = mfi
 
     day_rng = (h - l).replace(0, np.nan)

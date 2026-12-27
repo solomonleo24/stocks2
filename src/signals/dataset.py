@@ -36,6 +36,12 @@ Usage::
 
     ds = build_dataset("SPY")            # or pass ohlcv=frame directly
     model.fit(ds.X[feature_cols], ds.y["y_meta"])
+
+Per the research notes, the indicator networks may also take the raw price/
+volume window instead of engineered features: ``ds.raw_windows[i]`` is the
+``lookback_bars`` x 5 OHLCV block (Open, High, Low, Close, Volume — fixed
+order) for signal i's most recent bars ending WITH the signal day. Scaling
+belongs to the network; values here are as-published.
 """
 
 from __future__ import annotations
@@ -67,16 +73,54 @@ class Dataset:
             never feed them to the model alongside predictions on new data.
         n_signals_before_cleaning: Raw count of selected signal days before
             unlabelable-window and overlap cleaning removed rows.
+        raw_windows: Float array shaped ``(len(rows), lookback_bars, 5)``
+            giving each row's raw OHLCV lookback block, channel order
+            [Open, High, Low, Close, Volume], oldest bar first and the
+            signal day last. Rows without a complete window never reach this
+            field — NaN-removal drops them together with their X/y rows.
+        lookback_bars: Window length backing ``raw_windows`` (documented on
+            build_dataset).
+        bar_index: The source ticker's full sorted bar-date index — lets
+            :meth:`window_frame` label each lookback block with its real
+            trading days.
     """
 
     ticker: str
     X: pd.DataFrame
     y: pd.DataFrame
     n_signals_before_cleaning: int
+    raw_windows: np.ndarray = dataclasses.field(default_factory=lambda: np.empty((0, 0, 5)))
+    lookback_bars: int = 40
+    bar_index: Optional[pd.DatetimeIndex] = None
 
     def __len__(self) -> int:
-        """Number of candidate-trade rows shared by X and y."""
+        """Number of candidate-trade rows shared by X, y and raw_windows."""
         return len(self.X)
+
+    def window_frame(self, i: int) -> pd.DataFrame:
+        """Return row i's raw lookback as a labeled DataFrame.
+
+        Args:
+            i: Row position within the Dataset.
+
+        Returns:
+            Frame with columns Open/High/Low/Close/Volume; DatetimeIndex when
+            ``bar_index`` was captured, otherwise integer positions. Oldest
+            bar first, signal day last.
+        """
+        cols = ["Open", "High", "Low", "Close", "Volume"]
+        arr = np.asarray(self.raw_windows[i])
+        if self.bar_index is not None and hasattr(self.X.index, "get_loc"):
+            # Signal day's position in the source bar series anchors the slice;
+            # window_frame callers always have a Dataset whose X rows came
+            # straight off that same index.
+            signal_pos = int(self.bar_index.get_loc(self.X.index[i])) \
+                if i < len(self.X) and self.X.index[i] in self.bar_index else -1
+            start = signal_pos - (self.lookback_bars - 1)
+            idx = self.bar_index[max(start, 0):signal_pos + 1]
+        else:
+            idx = range(len(arr))
+        return pd.DataFrame(arr, index=idx, columns=cols)
 
 
 def build_dataset(
@@ -92,6 +136,7 @@ def build_dataset(
     z_threshold: float = -1.5,
     z_lookback: int = 5,
     skip_overlapping_signals: bool = True,
+    lookback_bars: int = 40,
 ) -> Dataset:
     """Build cleaned candidate-trade (X, y) frames from one ticker's bars.
 
@@ -117,6 +162,9 @@ def build_dataset(
         skip_overlapping_signals: When True (default), a later signal inside
             an earlier kept trade's [entry .. t_exit] span is removed, matching
             the plan's one-open-trade-per-ticker rule.
+        lookback_bars: Raw OHLCV window length stored per row in
+            ``Dataset.raw_windows`` for raw-window indicator networks. Rows
+            lacking a complete window are dropped with NaN rows.
 
     Returns:
         Dataset whose X and y share exactly the surviving signal-day index
@@ -170,20 +218,55 @@ def build_dataset(
             f"(raw signals={n_raw}, data ends {df.index[-1].date()}, H={horizon})"
         )
 
-    idx = pd.DatetimeIndex(sorted(kept_idx))
-    X = x_full.loc[idx].copy()
-    y = lab_full.loc[idx].copy()
+    idx_all = pd.DatetimeIndex(sorted(kept_idx))
+    positions = df.index.get_indexer(idx_all)
 
-    # Drop degenerate feature columns: all-NaN (pandas std -> NaN) or zero
-    # variance across the surviving rows. Pandas' own std avoids the numpy
-    # nanstd degrees-of-freedom RuntimeWarning entirely.
-    stds = X.std(axis=0, skipna=True)
-    keep_cols = [c for c in X.columns if bool((stds[c] == stds[c]) and stds[c] > 0)]
-    dropped_degenerate = len(X.columns) - len(keep_cols)
-    X = X[keep_cols]
+    # Cleaning step 3: strict no-NaN policy across ALL THREE artifacts — any
+    # row with a non-finite value anywhere in X or in y's numeric columns, or
+    # without a complete raw-lookback block, is dropped from every frame at once.
+    def _finite_rows(Xc: pd.DataFrame, yc: pd.DataFrame) -> np.ndarray:
+        ok_x = np.isfinite(Xc.to_numpy(dtype=float)).all(axis=1)
+        numeric_cols = yc.select_dtypes(include="number").columns
+        ok_y = (np.isfinite(yc[numeric_cols].to_numpy(dtype=float)).all(axis=1)
+                if len(numeric_cols) else np.ones(len(yc), dtype=bool))
+        pos = df.index.get_indexer(Xc.index)
+        ok_win = (pos + 1 >= lookback_bars) & (pos >= 0)   # window incl. signal bar fits in history
+        return ok_x & ok_y & ok_win
 
-    ds = Dataset(ticker=name, X=X, y=y, n_signals_before_cleaning=n_raw)
-    _log_summary(ds, dropped_degenerate=dropped_degenerate, horizon=horizon)
+    probe_X = x_full.loc[idx_all]
+    probe_y = lab_full.loc[idx_all]
+
+    # Degenerate-column drop must run BEFORE the row filter: without market
+    # data the cross-sectional group is an all-NaN placeholder block that would
+    # otherwise flag every row as uncleanable.
+    stds = probe_X.std(axis=0, skipna=True)
+    keep_cols = [c for c in probe_X.columns if bool((stds[c] == stds[c]) and stds[c] > 0)]
+    dropped_degenerate = len(probe_X.columns) - len(keep_cols)
+    probe_X = probe_X[keep_cols]
+
+    keep_mask = _finite_rows(probe_X, probe_y)
+    idx = idx_all[keep_mask]
+    n_dropped_nan = int((~keep_mask).sum())
+
+    X = probe_X.loc[idx].copy()
+    y = probe_y.loc[idx].copy()
+
+    # Raw lookback blocks for the retained rows: [t - L + 1 .. t] inclusive,
+    # oldest first; channels pinned to fixed OHLCV order. Rows here already
+    # passed the complete-window check above, so slicing never pads or wraps.
+    ohlcv_cols = ["Open", "High", "Low", "Close", "Volume"]
+    arr = df[ohlcv_cols].to_numpy(dtype=float)
+    pos_final = df.index.get_indexer(idx)
+    if len(pos_final):
+        raw_windows = np.stack([arr[p - lookback_bars + 1:p + 1] for p in pos_final])
+    else:
+        raw_windows = np.empty((0, lookback_bars, 5), dtype=float)
+
+    ds = Dataset(ticker=name, X=X, y=y, n_signals_before_cleaning=n_raw,
+                 raw_windows=raw_windows, lookback_bars=lookback_bars,
+                 bar_index=df.index)
+    _log_summary(ds, dropped_degenerate=dropped_degenerate, horizon=horizon,
+                 dropped_nan=n_dropped_nan)
     return ds
 
 
@@ -196,13 +279,15 @@ def _align_market(market_close: Optional[pd.Series], index: pd.DatetimeIndex) ->
     return s.reindex(index).ffill(limit=5)
 
 
-def _log_summary(ds: Dataset, dropped_degenerate: int, horizon: int) -> None:
+def _log_summary(ds: Dataset, dropped_degenerate: int, horizon: int,
+                 dropped_nan: int = 0) -> None:
     """One-line audit trail of what cleaning produced (stdout-friendly)."""
     labeled = ds.y["y_barrier"].value_counts(normalize=True).sort_index()
     dist = "/".join(f"{int(k * 1):>2}:{v:.2f}" for k, v in labeled.items())
     print(
         f"[dataset] {ds.ticker}: {ds.n_signals_before_cleaning} raw signals -> "
-        f"{len(ds)} rows | features={ds.X.shape[1]} (dropped degenerate: {dropped_degenerate}) "
+        f"{len(ds)} rows (dropped NaN/incomplete-window: {dropped_nan}) | "
+        f"features={ds.X.shape[1]} (dropped degenerate: {dropped_degenerate}) "
         f"| barrier mix -1/0/+1 = {dist} | win-rate(y_meta)="
         f"{ds.y['y_meta'].mean():.3f} | mean net ret={ds.y['y_ret'].mean():+.2%}"
     )
