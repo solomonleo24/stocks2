@@ -1,0 +1,13 @@
+=== ITERATION 22: three-band y_barrier on TEST (frozen iter-21 ladder; logged) ===
+TRAIN fit n=980 | TEST eval n=84 span 2024-01-08 -> 2025-11-10
+d(full/top25/buckets)=[115, 25, 100]
+TEST base rates: stop=16.7% timeout=40.5% target=42.9% | majority acc=42.9%
+[full_candidates        d=115] macroAUC=0.682 acc=59.5% (vs majority 42.9%)
+    conf matrix rows=truth(-1/0/+1) cols=pred: [[0, 7, 7], [0, 27, 7], [0, 13, 23]] | P(target) top-q gate n=21 EV=+2.78% win=76% vs TEST-takeall EV=+2.04%/win61%
+[top25_train_ranked     d= 25] macroAUC=0.673 acc=58.3% (vs majority 42.9%)
+    conf matrix rows=truth(-1/0/+1) cols=pred: [[0, 7, 7], [0, 25, 9], [0, 12, 24]] | P(target) top-q gate n=21 EV=+2.26% win=71% vs TEST-takeall EV=+2.04%/win61%
+[buckets>=80pct_mass    d=100] macroAUC=0.683 acc=56.0% (vs majority 42.9%)
+    conf matrix rows=truth(-1/0/+1) cols=pred: [[0, 8, 6], [0, 26, 8], [0, 15, 21]] | P(target) top-q gate n=21 EV=+4.01% win=81% vs TEST-takeall EV=+2.04%/win61%
+  test-era1 (2024-01-08->2024-09-10) stop=21% timeout=29% target=50% take-all-EV=+1.81%
+  test-era2 (2024-09-10->2025-02-26) stop=4% timeout=50% target=46% take-all-EV=+2.04%
+  test-era3 (2025-03-05->2025-11-10) stop=25% timeout=43% target=32% take-all-EV=+2.27%

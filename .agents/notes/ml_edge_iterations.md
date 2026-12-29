@@ -261,3 +261,229 @@ the ADX 'edge' was an artifact of one ticker's era, exactly as iteration 7's dia
    permutation nulls; deferred until there's a hypothesis worth that scrutiny, per protocol).
 4. Protocol honored throughout: holdout rows excluded from every code path; test used only descriptively in
    iter8 baselines (never for selection); all thresholds fold-local or train-only; permutations reported.
+
+## Phase 2b — Quarterly data layer (10-Q ingestion + PIT union) — DATA WORK, NO MODEL RUNS
+
+User hypothesis: trailing multiples built from TTM (recent-filing vs prior-filing
+earnings) separate *dislocated* stocks (earnings falling, price lagging) from
+genuine *revaluations* (earnings outrunning price); 10-K-only annual granularity
+is too coarse, so backfill 10-Qs for sub-annual resolution and stash text sections
+for future NLP/RAG use. Protocol unchanged: this section only adds DATA plumbing —
+no feature has been selected/tested against any split yet (that would need its own
+pre-registration per the locked protocol above).
+
+**What was added (all under src/, tests green: 206 passed):**
+- `quarterly_fundamentals` table in data/stocks.db — SAME DB as annual rows but a
+  SEPARATE table on purpose: existing annual-only code paths (pit.get_fundamental_as_of,
+  multi_panel.attach_pit_fundamentals, eps_growth_pit / fwd_pe_proxy) keep their exact
+  iter-8/9 semantics; nothing silently starts reading quarterly values. Keyed by
+  (ticker, period_end_date); amended filings replace rather than duplicate.
+- Per-period XBRL basis handling (verified live, edgartools >=5.58): income-statement
+  frames expose "YYYY-MM-DD (Qn)" single-quarter AND "(YTD)" columns — BOTH stored
+  (`revenue`, `revenue_ytd`, etc.). Balance-sheet items are instants. Cash-flow frames
+  are YTD-only in practice → ocf/capex/fcf stored YTD-basis (documented in-table).
+  TTM = sum of four consecutive `_q` rows; standalone quarters = diff YTD rows.
+  Verified NVDA: Q2_q == FY-Q2_YTD − FY-Q1_YTD exactly; EPS×shares ≈ net_income ✓.
+- Text sections per filing: Part I Item 2 MD&A + Part II Item 1A risk-factor updates
+  (the two that actually change each quarter) into the same table for future RAG use.
+- Metadata quirk handled: CompanyReport.period_of_report degrades to None on large
+  inline-XBRL filers (SGML >1MB fallback); extraction reads EntityFiling._filing first.
+- `src/fundamentals/pit.py::get_filings_as_of(ticker, as_of, limit)` — PIT-safe UNION
+  read across annual+quarterly tables ordered by filing_date (never sees future filings).
+  This is the primitive for any future fund_ttm_* feature work.
+- CLIs: `python -m src.fundamentals.cli_backfill_quarters AAPL --start-year 2015`;
+  universe runner `python -m experiments.backfill_universe_quarters` (same SECTORS as
+  backfill_universe.py, idempotent skip of cached periods; log → .agents/scratch/backfill_quarters.log).
+
+**Suggested next-step features when hypothesis testing begins (NOT yet run):**
+fund_ttm_revenue/fund_ttm_eps from get_filings_as_of at signal date; multiples vs
+signal_close (already stored per row); dislocation screen = TTM-EPS growth sign vs
+trailing-multiple change. First test must be pre-registered + permutation-gated per protocol.
+
+Known limitation: edgartools native TTMCalculator exists (edgar/ttm/) but we keep our
+own rows because the project DB must stay self-contained and PIT-keyed by filing_date.
+
+---
+
+# PHASE 3 — Fundamental TTM/multiple features: isolation vs peer-relative (iters 10–13)
+
+User hypothesis (H-track): trailing-multiple dynamics built from TTM fundamentals separate a
+**DISLOCATED** stock (earnings falling while price lags / multiple already compressed) from one
+going through a genuine **REVALUATION** (earnings outrunning price). Annual-only granularity is too
+coarse → 10-Q backfill first (Phase 2b), then feature + evaluate under the SAME locked protocol:
+pre-specified directions, fold-local thresholds inside TRAIN purged folds, permutation p-values,
+multiplicity ledger carried forward. Additive from Phase-2 state (best surviving candidate = nothing;
+bar to beat = iter8 take-all on identical covered rows). TEST read EXACTLY ONCE (iter13, descriptive);
+HOLDOUT never touched by any code path below.
+
+## Data layer status at run time
+Quarterly backfill COMPLETE for all 11 universe tickers (`.agents/scratch/backfill_quarters.log`):
+389 filings, periods 2015-03→2026-10, idempotent reruns available via
+`python -m experiments.backfill_universe_quarters`. Feature builder
+(`experiments/fund_features.py`, cached `.agents/cache/fund_features.pkl`) serves every row through
+filing_date-keyed PIT slices — same rules as `pit.get_filings_as_of` (which now also unions
+fiscal_year/quarter_label columns so YoY same-quarter matching works).
+
+**Feature families (14 columns).** Isolation (`ff_*`, each ticker's own trajectory): revenue & EPS
+YoY same-quarter growth, acceleration (Δ of Δ), quarterly net-margin delta, TTM earnings yield /
+P-E vs signal-day close (sum of ≤4 single-quarter XBRL values), TTM EPS growth. Peer-relative
+(`prz__*`): sector-mate MAD-z of six sources over a PAST-ONLY 60d window, ≥3 siblings (window params
+locked on COVERAGE DENSITY before any outcome was read; sibling values come from their own earlier
+signal rows → no lookahead possible).
+
+## Iteration 10 — coverage map (no outcomes read)
+TRAIN coverage: isolation 30–36% of rows (first values ≈2015H2–2017, gated by backfill start + the
+≥8-quarters-needed-for-TTM rule); peer-z 21–36%. Distributions sane (median trailing P/E 16.4, median
+TTM EPS growth +24%). Key structural fact surfaced HERE, before testing: fundamentals-covered TRAIN
+rows are era-skewed recent, so covered-take-all runs ~+1.0–1.5%/trade vs +0.68% panel-wide — every
+gate below is judged against its OWN covered take-all, not the headline number.
+
+## Iteration 11 — ISOLATION gates (fold-local medians, purged folds, perm p = 500 within-val shuffles)
+Covered n≈196/980 train rows; 4 usable folds. Gated EV/trade | win | perm p:
+
+| feature (direction pre-specified "high") | EV/trade | win | take-all same rows | perm p | verdict |
+|---|---|---|---|---|---|
+| ff_eps_yoy | +1.78% | 63.0% | +1.46% | 0.416 | noise |
+| ff_rev_yoy | +1.16% | 62.0% | +1.46% | 0.618 | noise |
+| ff_accel_eps | +2.14% | 64.2% | +1.38% | 0.140 | noise |
+| **ff_margin_delta_q** | **+3.07%** | **68.4%** | +1.46% | **0.030** | suggestive (see below) |
+| ff_ttm_earnings_yield | +1.23% | 58.9% | +1.46% | 0.590 | noise |
+
+The lone survivor — quarterly margin REPAIR direction, exactly the user's "revaluation" signature —
+passes naive significance but is one of 5 slices tried; ledger now ≈39 configurations → strict bar
+≈p≤0.001. It fails that bar on arrival.
+
+## Iteration 12 — PEER-RELATIVE gates (same protocol on prz__*)
+Covered n≈148–267; take-all same rows +1.0–1.3%/trade:
+
+| feature (direction pre-specified) | EV/trade | win | perm p | verdict |
+|---|---|---|---|---|
+| prz_ff_eps_yoy (high) | +0.44% | 56.2% | 0.842 | noise |
+| prz_ff_rev_yoy (high) | +2.19% | 64.1% | 0.226 | noise |
+| prz_ff_margin_delta_q (high) | +1.28% | 62.2% | 0.580 | noise (WEAKER than isolation twin) |
+| prz_fund_pe_trailing (LOW = cheap vs peers) | +1.58% | 61.8% | 0.396 | noise |
+| prz_ff_ttm_earnings_yield (high) | +2.39% | 64.1% | 0.134 | noise |
+
+Comparative finding (descriptive, no selection): the ISOLATION family dominated its peer twins where
+either showed anything — margin repair was 2.4x stronger in absolute terms than sector-relative; and
+peer-normalizing EPS momentum DESTROYED it (+0.44% vs +1.78%). Relative-cheapness-vs-peers is the one
+peer feature holding a positive direction but at p=0.396 it's indistinguishable from noise pre-correction.
+
+## Iteration 13 — single frozen TEST read (era-stability diagnostic, iter7 role)
+Median-split slice EV, TRAIN → TEST (TEST never used for any choice above; n_test≈42/slice):
+
+| feature | dir | TRAIN | TEST | note |
+|---|---|---|---|---|
+| ff_eps_yoy | high | +1.82% | +2.48% | stable-ish positive |
+| ff_rev_yoy | high | +0.93% | +2.84% | stable-ish positive |
+| ff_accel_eps | high | +2.65% | +0.62% | decayed ~4x |
+| **ff_margin_delta_q** | high | **+2.60%** | **+0.79%** | survivor shrank to ~⅓ — below covered take-all in TEST era |
+| ff_ttm_earnings_yield | high | +1.61% | +0.65% | decayed |
+| prz_ff_eps_yoy | high | +0.81% | −1.64% | SIGN FLIP (iter7 instability signature) |
+| prz_fund_pe_trailing | low | +2.01% | +2.33% | most ERA-STABLE direction on the board |
+
+## Phase-3 conclusions
+1. **No robust selection edge from fundamental TTM/multiple features at these effect sizes.** The
+   iter-11 margin-repair gate (+3.07%/train, p=0.030) fails both bars that killed ADX in Phase 1:
+   multiplicity-corrected significance (~39 configs tried → ≈0.001) AND era stability (TEST +0.79%,
+   inside noise of its covered baseline). Same structural story as iters 6/7/9, now with fundamentally
+   richer X — sample size and feature richness were not the binding constraint.
+2. **The user's dislocation-vs-revaluation framing produced the right FEATURES but no tradeable
+   selector**: absolute margin repair and YoY growth directions are economically coherent and mostly
+   positive-signed across eras, yet too weak relative to the era-dependent dip base-rate to gate on.
+3. **Isolation > peer-relative here** — a genuine comparative result: normalizing against sector mates
+   removed signal rather than adding context (n≈5–6 siblings per window is thin; multi-ticker panels
+   with deeper sectors might revisit this, cf. Phase-2 next-steps).
+4. Most era-stable single observation worth remembering for FUTURE pre-registration only (NOT acted on):
+   dips in names CHEAP vs peers (low prz trailing P/E) held sign AND magnitude across both eras
+   (+2.01% / +2.33%) though p=0.396 on TRAIN folds — needs ≥3x more observations before any test.
+
+## Protocol compliance & artifacts
+Selection used TRAIN purged walk-forward folds exclusively; all thresholds fold-local; every claim
+permutation-tested; ledger updated (~27 prior + iter9's 2 + 10 new = ~39); TEST touched exactly once
+(iter13), descriptively, after all directions/params were frozen; HOLDOUT excluded everywhere; feature
+cache rebuilds are deterministic from data/stocks.db (`python -m experiments.harness --exp iterNN_...`
+reproduces every table above; delete .agents/cache/fund_features.pkl to force recompute).
+
+**Supervised model round deliberately NOT run**: protocol says models come only after slice-level
+iterations surface something passing the corrected bar — nothing did, and fitting families onto a
+p=0.030 shriveling candidate would be mining noise (the exact failure mode iterations 1–6 documented).
+
+---
+
+# NOTE: phase 5 (sector-index dislocations, iters 16–19) lives in ml_phase5_dislocations.md.
+
+# PHASE 4 — Ticker-agnostic normalization + fundamentals combo (iters 14–15)
+
+User hypothesis H14: dimensionless quantities beat raw levels — normalizing price features
+against current OHLCV (e.g. EMA(k)/close-style ratios, PIT z-scored liquidity) and putting
+fundamentals on a comparable normalized footing makes rows across tickers/eras poolable, so
+one model learns high-level patterns instead of ticker-specific ones; combining normalized
+fundamentals with price features should improve over the base model.
+
+## Normalization audit & ladder (locked in `experiments/phase4.py` BEFORE any model run)
+Most shipped features were already scale-free (returns, sma_dist_*=(c−sma)/sma, ATR-normalized
+macd_hist, oscillators, betas/corrs, obv_slope fraction). Three fixes:
+- **Bucket B (ticker-SIZE units)**: `dollar_vol`, `amihud` → own-history PAST-ONLY PIT z-scores
+  over trailing ~1260-day windows (`n_dollar_vol_z`, `n_amihud_z`; computed from daily bars,
+  sampled at signal rows; min 252d warmup). Cross-sectional-rank variants built as diagnostics
+  only — they degenerated (median rank ≈1.0 because dip days rarely coincide across names),
+  confirming why they stay OUT of every model set.
+- **EMA additions** (user request, same construction as sma_dist_*): `ema_dist_{20,50,200}` =
+  (close−EMA_k)/EMA_k, ≥5×window-bar convergence floor; coverage 96–100% on TRAIN.
+- **Fundamentals**: ratios/growth/yields kept dimensionless; raw-dollar EPS/revenue columns and
+  raw trailing/fwd P/E EXCLUDED by design (blow up near zero earnings); fwd proxy converted to
+  `n__fund_fwd_ey` = fwd_eps_proxy/close; fold-local [1%,99%] winsorization + train-median
+  imputation + missingness indicators inside CV (all stats fitted per-fold's train block only).
+
+Feature ladder with ONE change per step: S0_raw_price(85 shipped) → S1 swaps the 2 size-unit cols
+(normalization only) → S2 adds 3 EMA distances → S3 adds 9 normalized fund columns (97 total).
+Models pre-specified before running: logreg_strong(y_meta,AUC), ridge & huber_sk(y_ret,IC).
+Trees excluded per iter1/2 evidence. Purged cross-ticker-date folds over TRAIN ROWS ONLY — TEST
+was not in the frame for any of this iteration.
+
+## Iteration 14 — audit (no outcomes read)
+980 TRAIN rows, 4 usable purged folds (196-val each). New-column coverage/sanity all sane
+(z-scores roughly N(0,1)-ish medians within ±0.6; fund block median coverage 56%).
+
+## Iteration 15 — pooled-panel model ladder (TRAIN purged CV, covered n=784/config)
+| set | logreg AUC (p) | ridge IC (p) | huber IC (p) |
+|---|---|---|---|
+| S0_raw_price  | 0.539 (0.010) | +0.052 (0.060) | +0.016 (0.365) |
+| S1_norm_price | **0.540 (0.005)** | +0.064 (0.045) | **+0.053 (0.065)** |
+| S2_norm_ema   | 0.541 (0.010) | +0.065 (0.035) | +0.062 (0.025) |
+| S3_full       | 0.537 (0.025) | **+0.076 (0.010)** | +0.069 (0.030) |
+
+**Findings.**
+1. **Normalization helps consistently**: every head improves or holds from S0→S1; the biggest
+   mover is huber_sk (+0.016→+0.053 IC, p 0.365→0.065 — its iter-1 SPY-only self was pure noise,
+   pooled+normalized it becomes borderline-suggestive). The user's mechanism appears real in
+   direction: size-unit columns were actively hurting linear pooling.
+2. **EMA additions are ~neutral** (S1→S2: +0.001 AUC / ±0.001 IC for linear heads; huber +0.009).
+   Not harmful, not a driver — the trend info was already recoverable from sma_dist_*/macd features.
+3. **Fundamentals add the most regression signal**: ridge hits its best-ever panel IC here
+   (+0.076, p=0.010) and huber +0.069 (p=0.030); but logreg AUC DROPS with fund columns (dilution),
+   so the gain is specifically in return-magnitude ranking, not win/loss classification.
+4. **None passes the corrected bar.** Ledger now ≈39+12 = **~51 configs → strict bar ~p≤0.002**;
+   the best phase-4 p-values are 0.005–0.030. All "SIGNAL?" flags are naive-significance only.
+5. **Era diagnostics repeat the iter-7 signature**: OOF IC concentrates almost entirely in era 1
+   (2004–2011: +0.13…+0.22), eras 2–3 hover near zero or flip for the linear heads (huber is the
+   one consistently positive across all three eras). Whatever weak skill exists is era-dependent —
+   exactly the structural instability that killed ADX at frozen confirmation (iter 6/9).
+
+**Verdict H14: PARTIALLY SUPPORTED as a data-engineering result** (normalization measurably helps
+linear pooling; fundamentals-on-equal-footing adds return-ranking signal) **but NOT as an edge claim**
+(nothing survives multiplicity correction, and era instability remains unmitigated). Per protocol no
+frozen TEST confirmation is warranted yet — the candidate must first clear ~p≤0.002 on fresh folds.
+
+## Protocol compliance & artifacts
+TEST untouched by every phase-4 code path (frame restricted to splits.train before folds built);
+HOLDOUT excluded everywhere; imputation/winsorization/scaling fitted per-fold-train-only; 200
+label-permutations per config; log → `.agents/scratch/iter15.log`. Code: `experiments/phase4.py`
+(ladder, transforms, panel CV runner), iter14/iter15 in `experiments/__init__.py`; cache
+`.agents/cache/phase4_norm.pkl` (delete to force recompute). Known wart: huber_sk lbfgs hits
+max_iter=500 on some folds (pre-existing behavior from iter 1; left unchanged — retuning mid-track
+would be selection). Next-step candidates needing FRESH pre-registration, not more mining here:
+(a) nonlinear head (xgb shallow) on S3 only — one config, pre-declared direction 'high IC';
+(b) deeper sector universe so cross-sectional normalization has real same-day peers;
+(c) macro-regime features per Drift_ml_notes (the era-instability is the binding constraint).

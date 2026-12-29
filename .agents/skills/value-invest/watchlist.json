@@ -29,7 +29,13 @@
       "status": "PROPOSED - requires human approval before any position",
       "max_position_pct_of_portfolio": 3.0,
       "min_reward_risk_at_entry": 2.0,
-      "sector_caps_pct": { "consumer_retail": 6.0, "homebuilding": 3.0, "media_telecom": 3.0, "gaming_leisure": 3.0, "ecommerce": 2.0 },
+      "sector_caps_pct": {
+        "consumer_retail": 6.0,
+        "homebuilding": 3.0,
+        "media_telecom": 3.0,
+        "gaming_leisure": 3.0,
+        "ecommerce": 2.0
+      },
       "exit_rule": "Every position has a stop or thesis-exit level set at entry (see per-ticker risk block). Stop = invalidate trigger level or -10% from entry, whichever is tighter, unless thesis-exit is explicitly closer. Time-stop: reassess after 2 quarters if thesis unproven."
     },
     "stale_data_rule": "Fundamentals carry as_of + stale_after_days. Any value past stale_after_days must be refreshed from source BEFORE it can support an entry decision."
@@ -44,16 +50,20 @@
       "sector": "consumer_retail",
       "thesis": "Funded margin-recovery turnaround, ~8% FCF yield, formed base, above 200d MA. Caveat: 4.3x leverage. Note: DG, CHWY, SIRI and CPNG are all above their 200d MA as of 2026-12-21 - DG is not unique there; its edge is base + trend alignment.",
       "indicators": {
-        "last_price": 138.99, "sma20": 137.36, "sma200": 122.83,
-        "rsi14": 59.1, "above_200d": true, "avg_vol20": 3030970
+        "last_price": 138.99,
+        "sma20": 137.36,
+        "sma200": 122.83,
+        "rsi14": 59.1,
+        "above_200d": true,
+        "avg_vol20": 3030970
       },
       "distance_to_entry_pct": -1.4,
       "entry_plan": "Entry only via trigger: pullback into $134.00-137.00 zone (stabilizes, no close below 134) OR breakout close > $143.14 on volume_ratio >= 1.5. Not 'enter now' - R/R must be checked at entry against the stop below.",
       "risk": {
         "proposed_size_pct": 3.0,
-        "stop_level": 131.50,
+        "stop_level": 131.5,
         "stop_note": "3% below support $134; thesis-exit if close < 134 for 2 sessions regardless",
-        "target_level": 155.00,
+        "target_level": 155.0,
         "min_reward_risk": 2.0,
         "reward_risk_note": "compute at entry: (target - entry) / (entry - stop); require >= 2.0",
         "leverage_flag": "4.3x debt/EBITDA - size at the LOW end of the cap",
@@ -62,23 +72,98 @@
       "events": {
         "next_earnings": "2027-03-11",
         "quarterly_items": [
-          { "item": "operating_income_runrate", "gate": ">= $2.2B; miss worsens yellow", "next_check": "2027-03-11" },
-          { "item": "debt_ebitda", "gate": "vs 4.3x baseline", "next_check": "2027-03-11" },
-          { "item": "ceo_transition_2027", "gate": "strategic reversal -> review", "next_check": "on announcement" }
+          {
+            "item": "operating_income_runrate",
+            "gate": ">= $2.2B; miss worsens yellow",
+            "next_check": "2027-03-11"
+          },
+          {
+            "item": "debt_ebitda",
+            "gate": "vs 4.3x baseline",
+            "next_check": "2027-03-11"
+          },
+          {
+            "item": "ceo_transition_2027",
+            "gate": "strategic reversal -> review",
+            "next_check": "on announcement"
+          }
         ]
       },
       "triggers": [
-        { "id": "dg-support-fail", "type": "invalidate", "metric": "close", "op": "<", "value": 134.00, "confirm_days": 2, "action": "rerun_checklist" },
-        { "id": "dg-trend-break", "type": "invalidate", "metric": "close", "op": "lt_value", "value": "sma200", "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "dg-pullback-entry", "type": "entry", "metric": "close", "op": "in_zone", "value": [134.00, 137.00], "confirm_days": 1, "action": "evaluate_entry" },
-        { "id": "dg-breakout-entry", "type": "entry", "metric": "close", "op": ">", "value": 143.14, "confirm_days": 1, "action": "evaluate_entry", "requires": "volume_ratio >= 1.5" },
-        { "id": "dg-extended", "type": "info", "metric": "rsi14", "op": ">", "value": 70, "confirm_days": 1, "action": "no_action", "note": "do not chase" }
+        {
+          "id": "dg-support-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "<",
+          "value": 134.0,
+          "confirm_days": 2,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "dg-trend-break",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "lt_value",
+          "value": "sma200",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "dg-pullback-entry",
+          "type": "entry",
+          "metric": "close",
+          "op": "in_zone",
+          "value": [
+            134.0,
+            137.0
+          ],
+          "confirm_days": 1,
+          "action": "evaluate_entry"
+        },
+        {
+          "id": "dg-breakout-entry",
+          "type": "entry",
+          "metric": "close",
+          "op": ">",
+          "value": 143.14,
+          "confirm_days": 1,
+          "action": "evaluate_entry",
+          "requires": "volume_ratio >= 1.5"
+        },
+        {
+          "id": "dg-extended",
+          "type": "info",
+          "metric": "rsi14",
+          "op": ">",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "no_action",
+          "note": "do not chase"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "fcf_yield", "value": "~8%", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 },
-        { "metric": "debt_ebitda", "value": "4.3x", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "fcf_yield",
+          "value": "~8%",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        },
+        {
+          "metric": "debt_ebitda",
+          "value": "4.3x",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 138.99, "last_price_asof": "2026-12-21", "last_triggered": null, "low_watermark": 133.32, "sessions_since_low": null }
+      "state": {
+        "last_price": 138.99,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": null,
+        "low_watermark": 133.32,
+        "sessions_since_low": null
+      }
     },
     {
       "ticker": "DKS",
@@ -89,16 +174,20 @@
       "sector": "consumer_retail",
       "thesis": "Cyclical-rebound + $1B buyback + insider cluster buys + regression_bands -2sigma BUY. Best value+technical+insider alignment in Wave 1. NOT yet actionable: price sits 27% below 200d MA and base is unconfirmed.",
       "indicators": {
-        "last_price": 129.50, "sma20": 139.57, "sma200": 178.05,
-        "rsi14": 28.0, "above_200d": false, "avg_vol20": 2632495
+        "last_price": 129.5,
+        "sma20": 139.57,
+        "sma200": 178.05,
+        "rsi14": 28.0,
+        "above_200d": false,
+        "avg_vol20": 2632495
       },
       "distance_to_entry_pct": 7.8,
       "entry_plan": "Base confirmation only: base_formed (no close below 125.90 for >= 15 sessions, higher low) AND reclaim of sma20 on volume_ratio >= 1.5. Reclaim level = sma20 computed at check time (~139.6 as of 2026-12-21; the old $134 figure was stale/wrong).",
       "risk": {
         "proposed_size_pct": 2.5,
-        "stop_level": 122.00,
+        "stop_level": 122.0,
         "stop_note": "below base support 125.90; thesis-exit on fresh close < 125.90 pre-entry",
-        "target_level": 155.00,
+        "target_level": 155.0,
         "min_reward_risk": 2.0,
         "reward_risk_note": "compute at entry; require >= 2.0",
         "earnings_hold_rule": "no entry within 3 sessions of 2027-03-09 print"
@@ -106,21 +195,82 @@
       "events": {
         "next_earnings": "2027-03-09",
         "quarterly_items": [
-          { "item": "academy_operating_margin", "gate": "another miss -> thesis impaired", "next_check": "2027-03-09" },
-          { "item": "fcf", "gate": "< $350M -> 2.4/2.7 yellows worsen", "next_check": "2027-03-09" }
+          {
+            "item": "academy_operating_margin",
+            "gate": "another miss -> thesis impaired",
+            "next_check": "2027-03-09"
+          },
+          {
+            "item": "fcf",
+            "gate": "< $350M -> 2.4/2.7 yellows worsen",
+            "next_check": "2027-03-09"
+          }
         ]
       },
       "triggers": [
-        { "id": "dks-base-fail", "type": "invalidate", "metric": "close", "op": "<", "value": 125.90, "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "dks-base-confirm", "type": "entry", "metric": "close", "op": "gt_value", "value": "sma20", "confirm_days": 1, "action": "evaluate_entry", "requires": "base_formed AND volume_ratio >= 1.5" },
-        { "id": "dks-extended", "type": "info", "metric": "rsi14", "op": ">", "value": 70, "confirm_days": 1, "action": "no_action", "note": "do not chase" },
-        { "id": "dks-si-trend", "type": "info", "metric": "fundamental", "op": "eq", "value": "short_interest_trend", "confirm_days": 1, "action": "count_only", "note": "SI 24.6% rising into strength = squeeze fuel; falling = covering. Check monthly." }
+        {
+          "id": "dks-base-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "<",
+          "value": 125.9,
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "dks-base-confirm",
+          "type": "entry",
+          "metric": "close",
+          "op": "gt_value",
+          "value": "sma20",
+          "confirm_days": 1,
+          "action": "evaluate_entry",
+          "requires": "base_formed AND volume_ratio >= 1.5"
+        },
+        {
+          "id": "dks-extended",
+          "type": "info",
+          "metric": "rsi14",
+          "op": ">",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "no_action",
+          "note": "do not chase"
+        },
+        {
+          "id": "dks-si-trend",
+          "type": "info",
+          "metric": "fundamental",
+          "op": "eq",
+          "value": "short_interest_trend",
+          "confirm_days": 1,
+          "action": "count_only",
+          "note": "SI 24.6% rising into strength = squeeze fuel; falling = covering. Check monthly."
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "short_interest_pct", "value": 24.6, "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 30 },
-        { "metric": "buyback_usd", "value": "1B authorized", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "short_interest_pct",
+          "value": 24.6,
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 30
+        },
+        {
+          "metric": "buyback_usd",
+          "value": "1B authorized",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 129.50, "last_price_asof": "2026-12-21", "last_triggered": null, "low_watermark": 127.17, "sessions_since_low": null }
+      "state": {
+        "last_price": 129.5,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": null,
+        "low_watermark": 127.17,
+        "sessions_since_low": null
+      }
     },
     {
       "ticker": "CHWY",
@@ -131,8 +281,12 @@
       "sector": "consumer_retail",
       "thesis": "Quality compounder, real FCF/op-income inflection, but RSI 80 / +45% off 20d low = chasing zone. Value anchor in tension (normalized EPS -70%, forward EPS must deliver).",
       "indicators": {
-        "last_price": 28.10, "sma20": 22.95, "sma200": 22.33,
-        "rsi14": 80.2, "above_200d": true, "avg_vol20": 12430710
+        "last_price": 28.1,
+        "sma20": 22.95,
+        "sma200": 22.33,
+        "rsi14": 80.2,
+        "above_200d": true,
+        "avg_vol20": 12430710
       },
       "distance_to_entry_pct": -5.9,
       "entry_plan": "Wait for pullback into $22.95-26.45 zone (sma20 to prior-breakout support), with close staying above sma200 (22.33 as of 2026-12-21). The old $24-26 zone conflicted with the 26.45 support and 22.93 SMA20 - it read as a support breakdown. Do not chase at RSI > 70.",
@@ -147,8 +301,16 @@
       "events": {
         "next_earnings": "2027-03-24",
         "quarterly_items": [
-          { "item": "forward_eps", "gate": "< $1.50 -> value anchor fails", "next_check": "2027-03-24" },
-          { "item": "autoship_growth", "gate": "decelerating -> thesis impaired", "next_check": "2027-03-24" }
+          {
+            "item": "forward_eps",
+            "gate": "< $1.50 -> value anchor fails",
+            "next_check": "2027-03-24"
+          },
+          {
+            "item": "autoship_growth",
+            "gate": "decelerating -> thesis impaired",
+            "next_check": "2027-03-24"
+          }
         ]
       },
       "options": {
@@ -156,16 +318,75 @@
         "note": "Example bear-call-spread removed (strikes/credits go stale; negative-EV standalone: $210 risk vs $40 max profit needs ~84% win rate vs 71% POP). Re-evaluate only if a real reversal trigger fires AND a long position exists to hedge."
       },
       "triggers": [
-        { "id": "chwy-entry-zone", "type": "entry", "metric": "close", "op": "in_zone", "value": [22.95, 26.45], "confirm_days": 1, "action": "evaluate_entry", "requires": "close > sma200 AND rsi14 < 70" },
-        { "id": "chwy-trend-break", "type": "invalidate", "metric": "close", "op": "lt_value", "value": "sma200", "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "chwy-pullback-continues", "type": "info", "metric": "close", "op": "<", "value": 26.45, "confirm_days": 1, "action": "count_only", "note": "pullback deepening toward entry zone - no action" },
-        { "id": "chwy-momentum-continues", "type": "info", "metric": "close", "op": ">", "value": 28.46, "confirm_days": 1, "action": "count_only", "note": "still extended; do not chase" },
-        { "id": "chwy-extended", "type": "info", "metric": "rsi14", "op": ">", "value": 70, "confirm_days": 1, "action": "no_action", "note": "do not chase" }
+        {
+          "id": "chwy-entry-zone",
+          "type": "entry",
+          "metric": "close",
+          "op": "in_zone",
+          "value": [
+            22.95,
+            26.45
+          ],
+          "confirm_days": 1,
+          "action": "evaluate_entry",
+          "requires": "close > sma200 AND rsi14 < 70"
+        },
+        {
+          "id": "chwy-trend-break",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "lt_value",
+          "value": "sma200",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "chwy-pullback-continues",
+          "type": "info",
+          "metric": "close",
+          "op": "<",
+          "value": 26.45,
+          "confirm_days": 1,
+          "action": "count_only",
+          "note": "pullback deepening toward entry zone - no action"
+        },
+        {
+          "id": "chwy-momentum-continues",
+          "type": "info",
+          "metric": "close",
+          "op": ">",
+          "value": 28.46,
+          "confirm_days": 1,
+          "action": "count_only",
+          "note": "still extended; do not chase"
+        },
+        {
+          "id": "chwy-extended",
+          "type": "info",
+          "metric": "rsi14",
+          "op": ">",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "no_action",
+          "note": "do not chase"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "forward_eps_estimate", "value": 1.50, "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "forward_eps_estimate",
+          "value": 1.5,
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 28.10, "last_price_asof": "2026-12-21", "last_triggered": "chwy-extended (2026-12-22 intraday, rsi14 79.7 > 70, info - do not chase)", "low_watermark": 19.42, "sessions_since_low": null }
+      "state": {
+        "last_price": 28.1,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": "chwy-extended (2026-12-22 intraday, rsi14 79.7 > 70, info - do not chase)",
+        "low_watermark": 19.42,
+        "sessions_since_low": null
+      }
     },
     {
       "ticker": "NVR",
@@ -176,8 +397,12 @@
       "sector": "homebuilding",
       "thesis": "Best fundamentals+value in wave (+40% normalized), but ACTIVE FALLING KNIFE - fresh 52w low on 2026-12-21, RSI 16.8. Gate 4.1 red blocks entry; thesis intact.",
       "indicators": {
-        "last_price": 4834.72, "sma20": 5457.15, "sma200": 6199.18,
-        "rsi14": 16.8, "above_200d": false, "avg_vol20": 42090
+        "last_price": 4834.72,
+        "sma20": 5457.15,
+        "sma200": 6199.18,
+        "rsi14": 16.8,
+        "above_200d": false,
+        "avg_vol20": 42090
       },
       "distance_to_entry_pct": null,
       "entry_plan": "WAIT. Entry evaluation only when base_formed vs $4,792 (no close below for >= 15 sessions, higher low, close > sma20). No shorting a falling knife.",
@@ -191,20 +416,75 @@
       "events": {
         "next_earnings": "2027-01-27",
         "quarterly_items": [
-          { "item": "eps_decline_stabilizing", "gate": "vs -20% YoY trend", "next_check": "2027-01-27" },
-          { "item": "housing_starts_mortgage_rates", "gate": "cycle driver through 2027", "next_check": "monthly" }
+          {
+            "item": "eps_decline_stabilizing",
+            "gate": "vs -20% YoY trend",
+            "next_check": "2027-01-27"
+          },
+          {
+            "item": "housing_starts_mortgage_rates",
+            "gate": "cycle driver through 2027",
+            "next_check": "monthly"
+          }
         ]
       },
       "triggers": [
-        { "id": "nvr-fresh-low", "type": "info", "metric": "close", "op": "lt_value", "value": "low_watermark", "confirm_days": 1, "action": "reset_base_counter", "note": "still knife - update watermark, do NOT re-run checklist" },
-        { "id": "nvr-base-formed", "type": "entry", "metric": "sessions_since_low", "op": ">=", "value": 15, "confirm_days": 1, "action": "evaluate_entry", "requires": "base_formed (close > sma20, higher low)" },
-        { "id": "nvr-sma20-reclaim", "type": "info", "metric": "close", "op": "gt_value", "value": "sma20", "confirm_days": 1, "action": "count_only", "note": "first stabilization signal" },
-        { "id": "nvr-earnings", "type": "entry", "metric": "external_news", "op": "eq", "value": "earnings_2027-01-27", "confirm_days": 1, "action": "rerun_checklist" }
+        {
+          "id": "nvr-fresh-low",
+          "type": "info",
+          "metric": "close",
+          "op": "lt_value",
+          "value": "low_watermark",
+          "confirm_days": 1,
+          "action": "reset_base_counter",
+          "note": "still knife - update watermark, do NOT re-run checklist"
+        },
+        {
+          "id": "nvr-base-formed",
+          "type": "entry",
+          "metric": "sessions_since_low",
+          "op": ">=",
+          "value": 15,
+          "confirm_days": 1,
+          "action": "evaluate_entry",
+          "requires": "base_formed (close > sma20, higher low)"
+        },
+        {
+          "id": "nvr-sma20-reclaim",
+          "type": "info",
+          "metric": "close",
+          "op": "gt_value",
+          "value": "sma20",
+          "confirm_days": 1,
+          "action": "count_only",
+          "note": "first stabilization signal"
+        },
+        {
+          "id": "nvr-earnings",
+          "type": "entry",
+          "metric": "external_news",
+          "op": "eq",
+          "value": "earnings_2027-01-27",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "normalized_value_uplift", "value": "+40%", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "normalized_value_uplift",
+          "value": "+40%",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 4834.72, "last_price_asof": "2026-12-21", "last_triggered": "nvr-fresh-low (2026-12-21, close = 20d low)", "low_watermark": 4834.72, "sessions_since_low": 0 }
+      "state": {
+        "last_price": 4834.72,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": "nvr-fresh-low (2026-12-21, close = 20d low)",
+        "low_watermark": 4834.72,
+        "sessions_since_low": 0
+      }
     },
     {
       "ticker": "LVS",
@@ -215,8 +495,12 @@
       "sector": "gaming_leisure",
       "thesis": "Sound fundamentals (recovering earnings, 6.8x ST coverage) but fresh Citi downgrade to multi-month lows + Macau/Beijing regulatory overhang + negative tape. All-SELL/HOLD signals.",
       "indicators": {
-        "last_price": 35.58, "sma20": 37.25, "sma200": 45.12,
-        "rsi14": 39.2, "above_200d": false, "avg_vol20": 7263270
+        "last_price": 35.58,
+        "sma20": 37.25,
+        "sma200": 45.12,
+        "rsi14": 39.2,
+        "above_200d": false,
+        "avg_vol20": 7263270
       },
       "distance_to_entry_pct": null,
       "entry_plan": "WAIT for (a) Macau regulatory clarity and (b) base_formed vs $33.90 (>= 15 sessions, higher low, close > sma20).",
@@ -230,21 +514,86 @@
       "events": {
         "next_earnings": "2027-01-27",
         "quarterly_items": [
-          { "item": "net_income_recovery", "gate": "$1,221M -> $1,627M trend continuing", "next_check": "2027-01-27" }
+          {
+            "item": "net_income_recovery",
+            "gate": "$1,221M -> $1,627M trend continuing",
+            "next_check": "2027-01-27"
+          }
         ]
       },
       "triggers": [
-        { "id": "lvs-fresh-low", "type": "info", "metric": "close", "op": "lt_value", "value": "low_watermark", "confirm_days": 1, "action": "reset_base_counter", "note": "still breaking down - update watermark, do NOT re-run checklist" },
-        { "id": "lvs-base-formed", "type": "entry", "metric": "sessions_since_low", "op": ">=", "value": 15, "confirm_days": 1, "action": "evaluate_entry", "requires": "base_formed AND regulatory clarity" },
-        { "id": "lvs-support-fail", "type": "invalidate", "metric": "close", "op": "<", "value": 33.90, "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "lvs-regulatory-event", "type": "invalidate", "metric": "external_news", "op": "eq", "value": "macau_regulatory_action_or_downgrade", "confirm_days": 1, "action": "rerun_checklist", "note": "gate 3.1 may flip red" },
-        { "id": "lvs-earnings", "type": "entry", "metric": "external_news", "op": "eq", "value": "earnings_2027-01-27", "confirm_days": 1, "action": "rerun_checklist" }
+        {
+          "id": "lvs-fresh-low",
+          "type": "info",
+          "metric": "close",
+          "op": "lt_value",
+          "value": "low_watermark",
+          "confirm_days": 1,
+          "action": "reset_base_counter",
+          "note": "still breaking down - update watermark, do NOT re-run checklist"
+        },
+        {
+          "id": "lvs-base-formed",
+          "type": "entry",
+          "metric": "sessions_since_low",
+          "op": ">=",
+          "value": 15,
+          "confirm_days": 1,
+          "action": "evaluate_entry",
+          "requires": "base_formed AND regulatory clarity"
+        },
+        {
+          "id": "lvs-support-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "<",
+          "value": 33.9,
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "lvs-regulatory-event",
+          "type": "invalidate",
+          "metric": "external_news",
+          "op": "eq",
+          "value": "macau_regulatory_action_or_downgrade",
+          "confirm_days": 1,
+          "action": "rerun_checklist",
+          "note": "gate 3.1 may flip red"
+        },
+        {
+          "id": "lvs-earnings",
+          "type": "entry",
+          "metric": "external_news",
+          "op": "eq",
+          "value": "earnings_2027-01-27",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "short_interest_pct", "value": 19.6, "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 30 },
-        { "metric": "st_debt_coverage", "value": "6.8x", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "short_interest_pct",
+          "value": 19.6,
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 30
+        },
+        {
+          "metric": "st_debt_coverage",
+          "value": "6.8x",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 35.58, "last_price_asof": "2026-12-21", "last_triggered": null, "low_watermark": 33.90, "sessions_since_low": null }
+      "state": {
+        "last_price": 35.58,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": null,
+        "low_watermark": 33.9,
+        "sessions_since_low": null
+      }
     },
     {
       "ticker": "CPNG",
@@ -255,8 +604,12 @@
       "sector": "ecommerce",
       "thesis": "Event-driven trough (breach/regulatory/fire), intact runway, EV/Sales 0.9, but recovery unproven (losses widening), Korea overhang live, no insider buys. Most speculative. Above 200d MA (reclaimed).",
       "indicators": {
-        "last_price": 18.46, "sma20": 16.88, "sma200": 16.76,
-        "rsi14": 74.7, "above_200d": true, "avg_vol20": 14801565
+        "last_price": 18.46,
+        "sma20": 16.88,
+        "sma200": 16.76,
+        "rsi14": 74.7,
+        "above_200d": true,
+        "avg_vol20": 14801565
       },
       "distance_to_entry_pct": null,
       "entry_plan": "WAIT for first quarter of margin recovery confirming mid-2027 guidance + Korea regulatory clarity. Next evidence: 2027-02-25 print.",
@@ -270,9 +623,21 @@
       "events": {
         "next_earnings": "2027-02-25",
         "quarterly_items": [
-          { "item": "margins", "gate": "first recovery quarter -> 3.6 execution evidence (upgrade)", "next_check": "2027-02-25" },
-          { "item": "net_losses", "gate": "narrowing vs -266 -> -570 -> -501M trend", "next_check": "2027-02-25" },
-          { "item": "3g_capital_stake", "gate": "adding -> conviction signal", "next_check": "next 13F (~2027-02-16)" }
+          {
+            "item": "margins",
+            "gate": "first recovery quarter -> 3.6 execution evidence (upgrade)",
+            "next_check": "2027-02-25"
+          },
+          {
+            "item": "net_losses",
+            "gate": "narrowing vs -266 -> -570 -> -501M trend",
+            "next_check": "2027-02-25"
+          },
+          {
+            "item": "3g_capital_stake",
+            "gate": "adding -> conviction signal",
+            "next_check": "next 13F (~2027-02-16)"
+          }
         ]
       },
       "options": {
@@ -280,17 +645,78 @@
         "note": "Example bear-call-spread removed (negative-EV standalone: $79 risk vs $21 max profit needs ~79% win rate vs 75% POP; 'hedge only' is meaningless with no long position). Revisit only if a long exists or 200d-MA failure confirms."
       },
       "triggers": [
-        { "id": "cpng-200d-fail", "type": "invalidate", "metric": "close", "op": "lt_value", "value": "sma200", "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "cpng-support-fail", "type": "invalidate", "metric": "close", "op": "<", "value": 16.87, "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "cpng-margin-quarter", "type": "entry", "metric": "fundamental", "op": "eq", "value": "first_margin_recovery_quarter", "confirm_days": 1, "action": "rerun_checklist", "note": "upgrade path for 3.6; verify at 2027-02-25 print" },
-        { "id": "cpng-korea-event", "type": "invalidate", "metric": "external_news", "op": "eq", "value": "korea_regulatory_action", "confirm_days": 1, "action": "rerun_checklist", "note": "gate 3.1 may flip red" },
-        { "id": "cpng-extended", "type": "info", "metric": "rsi14", "op": ">", "value": 70, "confirm_days": 1, "action": "no_action", "note": "currently 74.7 - do not chase" }
+        {
+          "id": "cpng-200d-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "lt_value",
+          "value": "sma200",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "cpng-support-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "<",
+          "value": 16.87,
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "cpng-margin-quarter",
+          "type": "entry",
+          "metric": "fundamental",
+          "op": "eq",
+          "value": "first_margin_recovery_quarter",
+          "confirm_days": 1,
+          "action": "rerun_checklist",
+          "note": "upgrade path for 3.6; verify at 2027-02-25 print"
+        },
+        {
+          "id": "cpng-korea-event",
+          "type": "invalidate",
+          "metric": "external_news",
+          "op": "eq",
+          "value": "korea_regulatory_action",
+          "confirm_days": 1,
+          "action": "rerun_checklist",
+          "note": "gate 3.1 may flip red"
+        },
+        {
+          "id": "cpng-extended",
+          "type": "info",
+          "metric": "rsi14",
+          "op": ">",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "no_action",
+          "note": "currently 74.7 - do not chase"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "ev_sales", "value": 0.9, "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 },
-        { "metric": "short_oi", "value": "29k on short strike", "source": "options snapshot", "as_of": "2026-12-21", "stale_after_days": 7 }
+        {
+          "metric": "ev_sales",
+          "value": 0.9,
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        },
+        {
+          "metric": "short_oi",
+          "value": "29k on short strike",
+          "source": "options snapshot",
+          "as_of": "2026-12-21",
+          "stale_after_days": 7
+        }
       ],
-      "state": { "last_price": 18.46, "last_price_asof": "2026-12-21", "last_triggered": "cpng-extended (rsi14 74.7 > 70, info)", "low_watermark": 14.74, "sessions_since_low": null }
+      "state": {
+        "last_price": 18.46,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": "cpng-extended (rsi14 74.7 > 70, info)",
+        "low_watermark": 14.74,
+        "sessions_since_low": null
+      }
     },
     {
       "ticker": "SIRI",
@@ -301,8 +727,12 @@
       "sector": "media_telecom",
       "thesis": "11.4% FCF yield + Berkshire $26.9M buy, but value-trap cluster (margin erosion, secular revenue, 0.18x ST-debt coverage). high52 BUY is a near-high momentum artifact, not a value signal.",
       "indicators": {
-        "last_price": 32.35, "sma20": 32.31, "sma200": 27.79,
-        "rsi14": 43.2, "above_200d": true, "avg_vol20": 3837750
+        "last_price": 32.35,
+        "sma20": 32.31,
+        "sma200": 27.79,
+        "rsi14": 43.2,
+        "above_200d": true,
+        "avg_vol20": 3837750
       },
       "distance_to_entry_pct": null,
       "entry_plan": "WAIT. Re-evaluate only at the 2027-02-04 print IF subscribers stabilize AND ST-debt coverage improves vs 0.18x. Price triggers alone do not open an entry.",
@@ -316,24 +746,211 @@
       "events": {
         "next_earnings": "2027-02-04",
         "quarterly_items": [
-          { "item": "subscribers", "gate": "declining -> value trap confirmed, avoid; stabilizing + FCF yield > 10% -> revisit", "next_check": "2027-02-04" },
-          { "item": "st_debt_coverage", "gate": "improving vs 0.18x strengthens 2.3 waiver", "next_check": "2027-02-04" },
-          { "item": "berkshire_stake", "gate": "adding more -> conviction signal", "next_check": "next 13F (~2027-02-16)" },
-          { "item": "gross_profit_trend", "gate": "was -11%/3y - reversing?", "next_check": "2027-02-04" }
+          {
+            "item": "subscribers",
+            "gate": "declining -> value trap confirmed, avoid; stabilizing + FCF yield > 10% -> revisit",
+            "next_check": "2027-02-04"
+          },
+          {
+            "item": "st_debt_coverage",
+            "gate": "improving vs 0.18x strengthens 2.3 waiver",
+            "next_check": "2027-02-04"
+          },
+          {
+            "item": "berkshire_stake",
+            "gate": "adding more -> conviction signal",
+            "next_check": "next 13F (~2027-02-16)"
+          },
+          {
+            "item": "gross_profit_trend",
+            "gate": "was -11%/3y - reversing?",
+            "next_check": "2027-02-04"
+          }
         ]
       },
       "triggers": [
-        { "id": "siri-support-fail", "type": "invalidate", "metric": "close", "op": "<", "value": 30.61, "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "siri-fundamental-gate", "type": "entry", "metric": "fundamental", "op": "eq", "value": "subs_stabilized_and_coverage_improving", "confirm_days": 1, "action": "rerun_checklist", "note": "event-driven, verify at 2027-02-04 print" },
-        { "id": "siri-earnings", "type": "entry", "metric": "external_news", "op": "eq", "value": "earnings_2027-02-04", "confirm_days": 1, "action": "rerun_checklist" },
-        { "id": "siri-extended", "type": "info", "metric": "rsi14", "op": ">", "value": 70, "confirm_days": 1, "action": "no_action" }
+        {
+          "id": "siri-support-fail",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "<",
+          "value": 30.61,
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "siri-fundamental-gate",
+          "type": "entry",
+          "metric": "fundamental",
+          "op": "eq",
+          "value": "subs_stabilized_and_coverage_improving",
+          "confirm_days": 1,
+          "action": "rerun_checklist",
+          "note": "event-driven, verify at 2027-02-04 print"
+        },
+        {
+          "id": "siri-earnings",
+          "type": "entry",
+          "metric": "external_news",
+          "op": "eq",
+          "value": "earnings_2027-02-04",
+          "confirm_days": 1,
+          "action": "rerun_checklist"
+        },
+        {
+          "id": "siri-extended",
+          "type": "info",
+          "metric": "rsi14",
+          "op": ">",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "no_action"
+        }
       ],
       "fundamentals_provenance": [
-        { "metric": "fcf_yield", "value": "11.4%", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 },
-        { "metric": "berkshire_stake_usd", "value": "26.9M", "source": "13F", "as_of": "2026-12-21", "stale_after_days": 120 },
-        { "metric": "st_debt_coverage", "value": "0.18x", "source": "value-invest deep dive report", "as_of": "2026-12-21", "stale_after_days": 90 }
+        {
+          "metric": "fcf_yield",
+          "value": "11.4%",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        },
+        {
+          "metric": "berkshire_stake_usd",
+          "value": "26.9M",
+          "source": "13F",
+          "as_of": "2026-12-21",
+          "stale_after_days": 120
+        },
+        {
+          "metric": "st_debt_coverage",
+          "value": "0.18x",
+          "source": "value-invest deep dive report",
+          "as_of": "2026-12-21",
+          "stale_after_days": 90
+        }
       ],
-      "state": { "last_price": 32.35, "last_price_asof": "2026-12-21", "last_triggered": null, "low_watermark": 30.91, "sessions_since_low": null }
+      "state": {
+        "last_price": 32.35,
+        "last_price_asof": "2026-12-21",
+        "last_triggered": null,
+        "low_watermark": 30.91,
+        "sessions_since_low": null
+      }
+    },
+    {
+      "ticker": "WSM",
+      "priority": 2,
+      "status": "PROPOSED",
+      "decision": "step8_dip_staging_collar_lot1",
+      "direction": "long",
+      "sector": "consumer_retail",
+      "thesis": "Quality home-furnishings compounder (-36% from Nov high on one miss) dislocated through bottom band of UPTRENDING 5y channel (z=-2.12). FCF $1.06B, net debt $0.55B, zero survival risk. Open question: EPS quality \u2014 TTM at 119% of 5y avg, tariff-windfall suspicion; bear FV ~$103-135 sits BELOW the hard stop by design (rule-based exit). Plan doc: reports/2026-12-28_WSM_collar_proposal.md",
+      "indicators": {
+        "last_price": 175.37,
+        "sma20": null,
+        "sma200": null,
+        "rsi14": null,
+        "above_200d": false,
+        "avg_vol20": 1179730,
+        "regime_z_5y": -2.12,
+        "band_m2sigma": 179.68,
+        "band_m2_5sigma": 162.92
+      },
+      "distance_to_entry_pct": 0.0,
+      "entry_plan": "Lot 1 proposed now: 10 sh limit $176 GTC + 1x Mar-19-27 $160P limit <=$6.80 (mid). Live RH marks 2026-12-28: put B/A 6.00/7.60 OI 43 IV 43.4%. Re-quote before placement; width >$1 -> wait. Tranche 2 ONLY after Q4 print confirms margins and separately approved.",
+      "risk": {
+        "proposed_size_pct": 3.0,
+        "all_in_cost_usd": 2440,
+        "stop_level": 153.2,
+        "stop_note": "HARD STOP = strike 160 minus premium paid (effective floor). Close < $153 -> full exit stock+put, re-evaluate from scratch. Bear FV zone ($103-135) sits below on purpose - do not average into it.",
+        "target_level": 198.0,
+        "min_reward_risk": 2.0,
+        "reward_risk_note": "bull retrace to -1.5sigma band ~$198 (+13%) vs stop -$22/sh on stock => R/R computed at fill",
+        "max_loss_modeled_usd": 228,
+        "leverage_flag": "net debt only $0.55B - fine; D/E optics inflated by buyback-shrunken equity",
+        "earnings_hold_rule": "next print ~2027-03-17 (confirm RH calendar); no NEW entries within +/-3 sessions; lot 1 may be held through if put in force and stop honored"
+      },
+      "events": {
+        "next_earnings": "2027-03-17",
+        "quarterly_items": [
+          {
+            "item": "q4_gross_margin_vs_tariff_windfall_normalization",
+            "gate": "stabilizing margin -> tranche-2 eligible; erosion -> exit per stop",
+            "next_check": "2027-03-17"
+          },
+          {
+            "item": "revenue_growth",
+            "gate": ">= +5% y/y keeps trend thesis intact",
+            "next_check": "2027-03-17"
+          }
+        ],
+        "options_decision": {
+          "item": "Mar-19-27 $160P expiry (+2 sessions post-print): roll vs release vs exercise-path decision",
+          "next_check": "2027-03-19"
+        }
+      },
+      "triggers": [
+        {
+          "id": "wsm-hard-stop",
+          "type": "invalidate",
+          "metric": "close",
+          "op": "lt_value",
+          "value": 153.2,
+          "confirm_days": 1,
+          "action": "ESCALATE: full-exit review per plan (stock+put), then re-run gates from scratch"
+        },
+        {
+          "id": "wsm-addon-zone",
+          "type": "entry",
+          "metric": "close",
+          "op": "lt_value",
+          "value": 163.0,
+          "confirm_days": 3,
+          "action": "ESCALATE: tranche-2 discussion ONLY if post-Q4 margins confirmed stable; requires separate human approval"
+        },
+        {
+          "id": "wsm-reclaim-trend",
+          "type": "info",
+          "metric": "close",
+          "op": "gt_value",
+          "value": 179.68,
+          "confirm_days": 3,
+          "action": "log: reclaimed -2sigma band; update state only"
+        },
+        {
+          "id": "wsm-no-chase",
+          "type": "info",
+          "metric": "rsi14",
+          "op": "gt_value",
+          "value": 70,
+          "confirm_days": 1,
+          "action": "do not chase; consider put roll-up decision"
+        }
+      ],
+      "fundamentals_provenance": {
+        "fy_revenue_fcf_debt": {
+          "source": "EDGAR extract data/stocks.db fundamentals (filing 2026-03-26)",
+          "as_of": "2026-12-28",
+          "stale_after_days": 95
+        },
+        "ttm_eps_10_17_5y_avg_8_56": {
+          "source": "yfinance via verdict report",
+          "as_of": "2026-12-28",
+          "stale_after_days": 30
+        },
+        "regime_z_bands": {
+          "source": "RegimeEngine fit on yfinance 5y history",
+          "as_of": "2026-12-28",
+          "stale_after_days": 10
+        }
+      },
+      "state": {
+        "last_price": 175.37,
+        "low_watermark": 173.22,
+        "sessions_since_low": 1,
+        "last_triggered": null
+      }
     }
   ]
 }

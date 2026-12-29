@@ -88,6 +88,59 @@ class FundamentalsStorage:
                 CREATE INDEX IF NOT EXISTS idx_fundamentals_fiscal_year ON fundamentals(fiscal_year_end);
                 CREATE INDEX IF NOT EXISTS idx_fundamentals_filing_date ON fundamentals(filing_date);
 
+                -- 10-Q quarterly granularity lives HERE (same DB, own table) so the
+                -- annual ``fundamentals`` semantics stay untouched: attach_pit /
+                -- eps_growth / trailing-P/E code paths keep reading ANNUAL rows only,
+                -- while TTM features can union both tables via pit.get_filings_as_of.
+                -- Income/cash-flow values are stored per XBRL period basis:
+                --   *_q columns    = single-quarter (the filing's "(Qn)" column)
+                --   *_ytd columns  = year-to-date as reported (the "(YTD)" column)
+                -- Balance-sheet items are instants (point-in-time, no YTD twin).
+                -- Cash-flow items (operating_cash_flow, capital_expenditures,
+                -- free_cash_flow) are YTD-basis in practice: 10-Q CF frames expose
+                -- no quarterly split; diff consecutive YTD rows for standalone qtrs.
+                -- Summing four consecutive _q rows gives a true TTM figure; diffing
+                -- consecutive _ytd rows gives standalone quarters when needed.
+                CREATE TABLE IF NOT EXISTS quarterly_fundamentals (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL,
+                    company_name TEXT,
+                    cik TEXT,
+                    accession_no TEXT,
+                    form TEXT DEFAULT '10-Q',
+                    filing_date TEXT,
+                    period_end_date TEXT NOT NULL,
+                    fiscal_year TEXT,
+                    quarter_label TEXT,
+                    revenue REAL,
+                    revenue_ytd REAL,
+                    operating_income REAL,
+                    operating_income_ytd REAL,
+                    net_income REAL,
+                    net_income_ytd REAL,
+                    eps_diluted REAL,
+                    shares_outstanding REAL,
+                    total_assets REAL,
+                    cash_and_equivalents REAL,
+                    stockholders_equity REAL,
+                    current_assets REAL,
+                    current_liabilities REAL,
+                    long_term_debt REAL,
+                    short_term_debt REAL,
+                    operating_cash_flow REAL,
+                    capital_expenditures REAL,
+                    free_cash_flow REAL,
+                    management_discussion_text TEXT,
+                    risk_update_text TEXT,
+                    raw_filing_url TEXT,
+                    stored_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE(ticker, period_end_date)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_quarterly_ticker ON quarterly_fundamentals(ticker);
+                CREATE INDEX IF NOT EXISTS idx_quarterly_period ON quarterly_fundamentals(period_end_date);
+                CREATE INDEX IF NOT EXISTS idx_quarterly_filing_date ON quarterly_fundamentals(filing_date);
+
                 CREATE TABLE IF NOT EXISTS fundamental_metadata (
                     key TEXT PRIMARY KEY,
                     value TEXT,
@@ -327,6 +380,94 @@ class FundamentalsStorage:
         """Return total number of fundamental records in the database."""
         with sqlite3.connect(str(self._sqlite_path)) as conn:
             return conn.execute("SELECT COUNT(*) FROM fundamentals").fetchone()[0]
+
+    def upsert_quarterly(self, row: dict) -> int:
+        """Insert or update one 10-Q record in ``quarterly_fundamentals``.
+
+        Upserts on (ticker, period_end_date) so an amended filing for the same
+        quarter replaces rather than duplicates. Unknown keys are ignored; all
+        values must already be primitives (None allowed).
+
+        Args:
+            row: Column dict keyed by quarterly_fundamentals column names.
+
+        Returns:
+            Number of rows affected.
+
+        Raises:
+            ValueError: When ticker or period_end_date is missing (unique key).
+        """
+        if not str(row.get("ticker") or "").strip() or not str(row.get("period_end_date") or "").strip():
+            raise ValueError(
+                f"Cannot store quarterly row without ticker+period_end_date: {row.get('ticker')}"
+            )
+        columns = [
+            "ticker", "company_name", "cik", "accession_no", "form",
+            "filing_date", "period_end_date", "fiscal_year", "quarter_label",
+            "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
+            "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
+            "total_assets", "cash_and_equivalents", "stockholders_equity",
+            "current_assets", "current_liabilities", "long_term_debt",
+            "short_term_debt", "operating_cash_flow", "capital_expenditures",
+            "free_cash_flow", "management_discussion_text", "risk_update_text",
+            "raw_filing_url",
+        ]
+        placeholders = ", ".join("?" for _ in columns)
+        updates = ", ".join(f"{c} = excluded.{c}" for c in columns if c not in ("ticker", "period_end_date"))
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            cursor = conn.execute(
+                f"INSERT INTO quarterly_fundamentals ({', '.join(columns)}) "
+                f"VALUES ({placeholders}) "
+                f"ON CONFLICT(ticker, period_end_date) DO UPDATE SET {updates}, "
+                "stored_at = CURRENT_TIMESTAMP",
+                tuple(row.get(c) for c in columns),
+            )
+            conn.commit()
+            return cursor.rowcount
+
+    def query_quarterly(
+        self,
+        ticker: Optional[str] = None,
+        limit: int = 200,
+        include_text: bool = False,
+    ) -> list[dict]:
+        """Query stored 10-Q records, newest period first.
+
+        Args:
+            ticker: Filter by ticker symbol.
+            limit: Maximum results to return.
+            include_text: When False (default), drop the large text blobs from
+                each row so analytics queries stay cheap.
+
+        Returns:
+            List of dicts with the stored fields.
+        """
+        select = "*" if include_text else ", ".join(
+            c for c in (
+                "id", "ticker", "company_name", "cik", "accession_no", "form",
+                "filing_date", "period_end_date", "fiscal_year", "quarter_label",
+                "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
+                "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
+                "total_assets", "cash_and_equivalents", "stockholders_equity",
+                "current_assets", "current_liabilities", "long_term_debt",
+                "short_term_debt", "operating_cash_flow", "capital_expenditures",
+                "free_cash_flow", "raw_filing_url", "stored_at",
+            )
+        )
+        conditions: list[str] = []
+        params: list = []
+        if ticker:
+            conditions.append("ticker = ?")
+            params.append(ticker.upper())
+        where = " AND ".join(conditions) if conditions else "1=1"
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                f"SELECT {select} FROM quarterly_fundamentals WHERE {where} "
+                "ORDER BY period_end_date DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def save_valuation_summary(self, summary: ValuationSummary) -> int:
         """Save a ValuationSummary to the database.

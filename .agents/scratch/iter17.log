@@ -1,0 +1,23 @@
+[harness] rows=140 features=78 train=103 test=26 val(untouched)=11
+[pit] fundamentals coverage: 1023/1276 rows have a cached filing on/before signal date
+[phase4] using cached normalization features
+[phase5] using cached relative-benchmark features
+=== ITERATION 17: per-sector dislocation models (TRAIN purged CV, within-sector folds) ===
+
+--- sector mega_cap_tech: n=475 folds=[(94, 95), (188, 95), (283, 95), (377, 95)] ---
+[S4_price_only] logreg_strong  y_meta:auc=+0.555 n=380 d=111 perm p=0.025 -> SIGNAL? | eraICs +0.11/+0.03/+0.16
+[S4_price_only] ridge          y_ret:ic=+0.078 n=380 d=111 perm p=0.060 -> SIGNAL? | eraICs +0.15/-0.04/+0.08
+[S4_price_only] huber_sk       y_ret:ic=+0.063 n=380 d=111 perm p=0.090 -> SIGNAL? | eraICs +0.14/-0.01/+0.07
+[S4_full      ] logreg_strong  y_meta:auc=+0.546 n=380 d=121 perm p=0.025 -> SIGNAL? | eraICs +0.08/+0.02/+0.15
+[S4_full      ] ridge          y_ret:ic=+0.087 n=380 d=121 perm p=0.050 -> SIGNAL? | eraICs +0.16/-0.02/+0.09
+[S4_full      ] huber_sk       y_ret:ic=+0.055 n=380 d=121 perm p=0.150 -> noise | eraICs +0.15/-0.02/+0.07
+
+--- sector semis: n=505 folds=[(100, 101), (202, 101), (300, 101), (404, 101)] ---
+[S4_price_only] logreg_strong  y_meta:auc=+0.555 n=404 d=111 perm p=0.025 -> SIGNAL? | eraICs +0.21/-0.01/+0.03
+[S4_price_only] ridge          y_ret:ic=+0.093 n=404 d=111 perm p=0.030 -> SIGNAL? | eraICs +0.18/+0.11/-0.01
+[S4_price_only] huber_sk       y_ret:ic=+0.071 n=404 d=111 perm p=0.055 -> SIGNAL? | eraICs +0.02/+0.18/-0.01
+[S4_full      ] logreg_strong  y_meta:auc=+0.555 n=404 d=121 perm p=0.020 -> SIGNAL? | eraICs +0.21/-0.02/+0.08
+[S4_full      ] ridge          y_ret:ic=+0.066 n=404 d=121 perm p=0.120 -> noise | eraICs +0.18/+0.06/-0.02
+[S4_full      ] huber_sk       y_ret:ic=+0.012 n=404 d=121 perm p=0.405 -> noise | eraICs +0.02/+0.07/-0.08
+
+ledger update: +12 configs (prior ~51) -> strict bar stays ~p<=0.002.

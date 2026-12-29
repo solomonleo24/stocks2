@@ -1,0 +1,17 @@
+python-dotenv could not parse statement starting at line 6
+[qbackfill] AAPL (mega_cap_tech): +35 stored (35 total cached)
+[qbackfill] MSFT (mega_cap_tech): +35 stored (35 total cached)
+Quarterly backfill failed for GOOGL 2015-09-30: Server error '504 Gateway Time-out' for url 'https://www.sec.gov/Archives/edgar/data/1652044/000165204415000005/goog-20150930_def.xml'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/504
+[qbackfill] GOOGL (mega_cap_tech): +33 stored (33 total cached)
+[qbackfill] AMZN (mega_cap_tech): +36 stored (36 total cached)
+[qbackfill] NVDA (mega_cap_tech): +30 stored (36 total cached)
+[qbackfill] META (mega_cap_tech): +36 stored (36 total cached)
+[qbackfill] AMD (semis): +36 stored (36 total cached)
+[qbackfill] INTC (semis): +36 stored (36 total cached)
+Quarterly backfill failed for QCOM 2020-12-27: Server error '502 Bad Gateway' for url 'https://www.sec.gov/Archives/edgar/data/804328/000172894921000022/qcom-20201227_def.xml'
+For more information check: https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/502
+[qbackfill] QCOM (semis): +34 stored (34 total cached)
+[qbackfill] TXN (semis): +36 stored (36 total cached)
+[qbackfill] MU (semis): +36 stored (36 total cached)
+[qbackfill] universe done in 1240s

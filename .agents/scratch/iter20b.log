@@ -1,0 +1,33 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/sully/Documents/projects/stocks/experiments/harness.py", line 256, in <module>
+    main()
+  File "/Users/sully/Documents/projects/stocks/experiments/harness.py", line 250, in main
+    fn()
+  File "/Users/sully/Documents/projects/stocks/experiments/__init__.py", line 1057, in iter20_pruning
+    c_all = std_coef(kind, tgt)
+            ^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/experiments/__init__.py", line 1052, in std_coef
+    out = coefs[0][:n_cand]                               # drop missingness-indicator tail
+          ~~~~~~~~^^^^^^^^^
+IndexError: invalid index to scalar variable.
+=== ITERATION 20: coefficient audit & pruning (113 candidate cols, pooled TRAIN n=980) ===
+
+--- clf:y_meta top-15 standardized coefficients ---
+  +0.1106  [volume_microstructure] autocorr_1
+  +0.0967  [trend_drift         ] ema_dist_20
+  +0.0890  [trend_drift         ] trend_resid_z_252
+  +0.0876  [cross_sectional     ] downside_beta
+  +0.0829  [fundamentals_iso    ] n__fund_fwd_ey
+  +0.0816  [trend_drift         ] dx_dollar_vol_cs
+  +0.0810  [volume_microstructure] volume_z
+  +0.0777  [volume_microstructure] dollar_vol
+  +0.0776  [cross_sectional     ] corr_market_60
+  +0.0775  [trend_drift         ] trend_r2_126
+  +0.0773  [returns_horizons    ] ret_5
+  +0.0734  [trend_drift         ] signal_close
+  +0.0723  [vol_tails           ] vol_ratio
+  +0.0696  [stretch_oscillator  ] close_loc
+  +0.0691  [stretch_oscillator  ] intraday_ret_5
+  bucket |coef| mass shares: trend_drift=27%, volume_microstructure=16%, stretch_oscillator=13%, market_relative=11%, vol_tails=11%, cross_sectional=9%, fundamentals_iso=7%, returns_horizons=7%

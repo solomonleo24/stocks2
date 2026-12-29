@@ -26,6 +26,8 @@ env/
 
 # Environment
 .env
+.env.*
+.env.bak
 
 # OS
 .DS_Store

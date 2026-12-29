@@ -1,0 +1,22 @@
+[harness] rows=140 features=78 train=103 test=26 val(untouched)=11
+[pit] fundamentals coverage: 1023/1276 rows have a cached filing on/before signal date
+[phase4] using cached normalization features
+[phase5] using cached relative-benchmark features
+=== ITERATION 23: downside-prediction audit of the y_barrier winner (frozen; logged) ===
+set: buckets>=80pct_mass d=100 | TEST n=84
+  P(class=-1) one-vs-rest AUC on TEST = 0.615
+  P(class=+0) one-vs-rest AUC on TEST = 0.712
+  P(class=+1) one-vs-rest AUC on TEST = 0.721
+
+band audit by predicted P(target) quartile (band1=most downside-risk-like):
+  band1: n=21 | actual stop=10% target=19% | EV/trade=+1.81% win=52%
+  band2: n=21 | actual stop=24% target=38% | EV/trade=+0.71% win=52%
+  band3: n=21 | actual stop=29% target=43% | EV/trade=+1.63% win=57%
+  band4: n=21 | actual stop=5% target=71% | EV/trade=+4.01% win=81%
+take-all reference: stop=17% EV=+2.04%/win61%
+
+TRAIN purged-CV OOF band audit (same criterion, in-era check):
+  band1: n=258 | stop=16% target=27% | EV/trade=-0.88% win=52%
+  band2: n=292 | stop=15% target=38% | EV/trade=+1.27% win=59%
+  band3: n=298 | stop=13% target=46% | EV/trade=+2.56% win=65%
+  band4: n=295 | stop=15% target=46% | EV/trade=+2.33% win=66%

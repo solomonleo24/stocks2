@@ -125,6 +125,93 @@ def get_fundamental_as_of(
         return dict(row) if row else None
 
 
+# Columns surfaced by get_filings_as_of when quarterly rows are included.
+# Annual rows fill the shared subset; quarter-only columns (ytd/q basis,
+# text) stay None on annual rows. TTM feature code should UNION both tables
+# via this function rather than reading ``fundamentals`` alone.
+PIT_UNION_COLUMNS = (
+    "ticker", "form", "filing_date", "period_end_date", "revenue",
+    "net_income", "operating_income", "free_cash_flow", "eps_diluted",
+    "total_assets", "cash_and_equivalents", "stockholders_equity",
+    "fiscal_year", "quarter_label",
+)
+
+
+def get_filings_as_of(
+    ticker: str,
+    as_of: str,
+    limit: int = 2,
+    include_quarterly: bool = True,
+    db_path: Optional[str] = None,
+) -> list[dict]:
+    """Return the latest filings (annual + optional quarterly) known at ``as_of``.
+
+    Point-in-time-safe superset of :func:`get_fundamental_as_of`: unions the
+    annual ``fundamentals`` table with ``quarterly_fundamentals`` (10-Qs),
+    keyed by filing_date, so consecutive results give BOTH-basis history for
+    TTM multiples — e.g. four most-recent single-quarter revenue rows sum to a
+    true TTM figure, and diffing YTD columns recovers standalone quarters when
+    a filing skips one. Rows filed after ``as_of`` never appear.
+
+    Args:
+        ticker: Stock ticker symbol.
+        as_of: Point-in-time date (YYYY-MM-DD).
+        limit: Max filings to return (newest first).
+        include_quarterly: When False, only 10-K rows are returned (legacy
+            behavior identical to get_fundamental_as_of's source table).
+        db_path: SQLite path. Defaults to data/stocks.db.
+
+    Returns:
+        List of dicts ordered by filing_date DESC. Annual rows carry annual
+        values; quarterly rows carry single-quarter values in the same keys
+        (plus *_ytd / text fields via direct query_quarterly if needed).
+    """
+    cutoff = _normalize_date(as_of)
+    if not cutoff:
+        raise ValueError(f"as_of is not a usable date: {as_of!r}")
+    try:
+        date.fromisoformat(cutoff)
+    except ValueError as e:
+        raise ValueError(f"as_of is not a usable date: {as_of!r}") from e
+
+    path = Path(db_path) if db_path else _default_sqlite_path()
+    if not path.exists():
+        return []
+
+    # Annual rows have no fiscal_year/quarter_label columns in their native
+    # sense; expose them as NULL so both halves share one column contract.
+    annual_sql = """
+        SELECT ticker, '10-K' AS form, filing_date, period_end_date, revenue,
+               net_income, operating_income, free_cash_flow, eps_diluted,
+               total_assets, cash_and_equivalents, stockholders_equity,
+               CAST(NULL AS TEXT) AS fiscal_year, CAST(NULL AS TEXT) AS quarter_label
+        FROM fundamentals
+        WHERE ticker = ? AND filing_date IS NOT NULL AND filing_date != ''
+          AND filing_date <= ?
+    """
+    with sqlite3.connect(str(path)) as conn:
+        conn.row_factory = sqlite3.Row
+        rows = [dict(r) for r in conn.execute(annual_sql, (ticker.upper(), cutoff))]
+        if include_quarterly:
+            q_cols = ", ".join(
+                c if c != "form" else "COALESCE(form, '10-Q') AS form" for c in PIT_UNION_COLUMNS
+            )
+            quarterly_sql = f"""
+                SELECT {q_cols}
+                FROM quarterly_fundamentals
+                WHERE ticker = ? AND filing_date IS NOT NULL AND filing_date != ''
+                  AND filing_date <= ?
+            """
+            try:
+                rows.extend(dict(r) for r in conn.execute(quarterly_sql, (ticker.upper(), cutoff)))
+            except sqlite3.OperationalError:
+                # Table not created yet (older DB without migration run).
+                pass
+
+    rows.sort(key=lambda r: (r.get("filing_date") or "", r.get("period_end_date") or ""), reverse=True)
+    return rows[:limit]
+
+
 def count_cached_filings(ticker: str, db_path: Optional[str] = None) -> int:
     """Count cached fundamental rows for a ticker.
 

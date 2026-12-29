@@ -129,6 +129,33 @@
           "notes": "50% take-profit at 50% of net credit; roll at 21 DTE; capped loss, no assignment."
         }
       ]
+    },
+    {
+      "as_of": "2026-12-28",
+      "generated_at": "2026-12-28T17:45:00+00:00",
+      "ticker": "DKS",
+      "type": "manual_plan_entry",
+      "spot": 125.93,
+      "z": -2.86,
+      "regime": "extreme_dislocation",
+      "note": "Two-phase plan approved by human 2026-12-28. Phase1: staged stock T1@126/T2@120 + Jun17-27 $145C x1 (mark 9.50, BE 154.50, max loss 950). SL: close<115 or mark -50%; TP: +60% premium; time-stop Feb19-27 pre-print decision; may ride earnings only if >=ITM with cushion. Phase2 LEAP gated on post-Mar27 FY26Q4 print learnings (FL comps/charges, FY27 guide >=$13 path, IV<=~40%, regime re-read); budget ~$1800 ceiling Jan-2029 tenor d0.5-0.6. Plan doc: .agents/skills/drift-rev/watchlist_2026-12-28_DKS_plan.md. Blocks: account unfunded + Level 2.",
+      "alerts": {
+        "price_below_120": "371ec42e-cde2-4d8e-824a-9db2abc23a1d",
+        "sma_cross_20d": "292a4430-51f8-4568-bd6c-b9d4d9c38a2e"
+      },
+      "executed_2026_12_28": {
+        "stock_order_approval_id": "01a2bdf6-fc01-707f-86db-0cedf50ba5f7",
+        "detail": "buy 1 Jan29-27 $120P @ $3.15 limit, PENDING",
+        "put_order_approval_id": "01a2bdf7-1047-7306-82d2-c38d8e452b52",
+        "new_alert_id": "b8348034-ff39-42be-9b43-ad56cc7388a4",
+        "alert_desc": "price_below 120 for tranche-2 re-entry trigger",
+        "account_funded": {
+          "cash": 3000,
+          "buying_power": 3000
+        },
+        "hard_stop_rule": "exit fully at close<116 then re-evaluate",
+        "phase2_trigger": "re-run same structure Jan/Feb after learning from position"
+      }
     }
   ]
 }

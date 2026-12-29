@@ -21,8 +21,10 @@ from src.sandbox.engine.broker import BrokerConfig
 from src.sandbox.engine.harness import SandboxConfig, run_sandbox
 from src.sandbox.pricing.vol import RealizedVolModel, VixModel
 from src.sandbox.strategies.base import Strategy
+from src.sandbox.strategies.band_call_hedge import BandCallHedge
 from src.sandbox.strategies.buy_hold import BuyHoldStrategy
 from src.sandbox.strategies.drift_rev import DriftRevEngine
+from src.sandbox.strategies.ml_signal import MlSignalStrategy
 from src.sandbox.strategies.pcs import PutCreditSpreadStrategy
 from src.sandbox.strategies.pmcc import PmccStrategy
 
@@ -31,10 +33,12 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "pcs": PutCreditSpreadStrategy,
     "pmcc": PmccStrategy,
     "drift": DriftRevEngine,
+    "band_call_hedge": BandCallHedge,
+    "ml_signal": MlSignalStrategy,
 }
 
 # Strategies whose regime regression needs 5y of pre-start bars.
-_WARMUP_STRATEGIES = {"drift": 5}
+_WARMUP_STRATEGIES = {"drift": 5, "band_call_hedge": 5}
 
 
 def _parse_date(value: str) -> date_type:

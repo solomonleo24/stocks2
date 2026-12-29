@@ -1,6 +1,6 @@
 ---
 name: value-invest
-description: Deep-value screening and evaluation of beaten-down small/mid-cap NASDAQ stocks (GME/AMC-pandemic-style setups) for long-term positions. Use when looking for heavily discounted names with life left, running the 4-gate risk checklist (screen → fundamentals → sentiment/news → technicals), or scoring a candidate red/yellow/green before considering entry.
+description: Deep-value screening and evaluation of beaten-down small/mid-cap NASDAQ stocks (GME/AMC-pandemic-style setups) for long-term positions, plus drift-trigger collars on mega/large-cap dip candidates (Step 8). Use when looking for heavily discounted names with life left, running the 4-gate risk checklist (screen → fundamentals → sentiment/news → technicals), scoring a candidate red/yellow/green before considering entry, or sizing starter collar positions on Extreme-regime large caps.
 ---
 
 # Value-Invest Skill — 4-Gate Deep-Value Flow
@@ -357,6 +357,57 @@ update `state` in the JSON only (watermark, counters, `last_triggered`).
 Honor the earnings rule: no new entries within ±3 sessions of
 `next_earnings`. The watchlist is the fast path; the deep dive is the
 escalation path.
+
+## Step 8 — Drift-trigger collars on beaten-down mega/large caps
+
+A second entry track alongside the deep-dive flow: when the daily screen
+surfaces heavily-drawn-down **mega/large-cap** names (`megacap_regime`,
+see `stock-screen` skill), fit each passer against the drift-rev regime
+engine (`src.sandbox.indicators.regime.RegimeEngine`, 5y log-regression,
+z in residual σ). Names through Gates 1–4 whose z trips an **Extreme /
+dislocation threshold (z ≤ −2.0, ideally ≤ −2.5)** AND hold verified
+fundamentals (raised or stable guide, positive FCF, dividend/buyback floor)
+are *dip-staging* candidates rather than deep-value survivors.
+
+**First play = testing the waters with a collar** — stock + one protective
+OTM put controlling the same share count (a married put; a true collar with
+a financing short call is NOT used — keep full upside participation while
+the thesis is still being learned):
+
+- **Size:** starter lot only (~$1.2–1.9k all-in on a ~$3k book); never the
+  full intended position before an earnings catalyst resolves.
+- **Put selection:** 60–120 DTE monthly expiry; strike at or slightly below
+  the next planned add-on level so the floor doubles as the re-entry trigger;
+  effective floor = strike − premium paid → that number IS the hard stop
+  (exit fully if close trades through it, then re-evaluate).
+- **IV reality check before buying protection:** single-name IV/RV < 1 means
+  insurance is priced off realized chaos, not fear — fine, but note it in
+  the scorecard; elevated event IV inside the put's life argues for the
+  shorter tenor or waiting out the print.
+- **Liquidity rule:** these books are thin (OI often <50, $0.50+ spreads).
+  Limit at/near mid only, one contract per lot, re-quote immediately before
+  placement (marks move 50% between sessions).
+- **Second lot / LEAPS leg are gated, never simultaneous:** after the next
+  report, re-run the gates and learn from the first lot before deploying
+  capital again — either repeat the same collar on a dip test toward the
+  lower band, or graduate to a longer-dated LEAP once IV has deflated and
+  the guide confirms an EPS path. Phase-2 entries require their own explicit
+  approval; no batch approvals across lots (AGENTS.md).
+- Scenario math (flat-core vs FL-style drag cases) belongs in the plan doc:
+  each scenario must show where the hard stop sits relative to the bear-case
+  fair-value zone BEFORE entry, so exits follow rules instead of feelings.
+
+**Reference case study — DKS, 2026-12-28:** screened via `megacap_regime`,
+z −2.86 Extreme with exhaustion close (IBS 0.07), verified raised FY26 guide
+(~10.7x fwd), 4% dividend + buyback floor, de-rating traced to Foot Locker
+integration rather than core decay. Executed: 10 sh @ limit $126.50 GTC +
+long Jan-29 '27 $120P @ limit $3.15 (floor ≈ $116.87); hard-stop rule = full
+exit below $116 then re-evaluate; $120 alert armed as the tranche-2 re-entry
+trigger; LEAPS phase gated on the Mar-27 print learnings. Plan doc:
+`.agents/skills/drift-rev/watchlist_2026-12-28_DKS_plan.md`; machine record
+appended to drift-rev `state.json` (`manual_plan_entry`). Note the split:
+single-name position math lives in value-invest scorecards, while the regime
+trigger itself is owned by the drift-rev skill — cross-reference both files.
 
 ## Known gaps / TODO
 

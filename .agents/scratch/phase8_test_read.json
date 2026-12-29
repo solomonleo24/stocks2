@@ -1,0 +1,42 @@
+{
+  "test_n": 206,
+  "winner_clf_params": {
+    "max_depth": 2,
+    "learning_rate": 0.03,
+    "n_estimators": 150
+  },
+  "winner_reg_params": {
+    "max_depth": 3,
+    "learning_rate": 0.05,
+    "n_estimators": 150
+  },
+  "takeall_ev_pct": 1.33,
+  "takeall_win_pct": 58.3,
+  "clf_macro_ovr_auc_test": 0.6513,
+  "ruleA_q60_gate": {
+    "cut_from_train_oof": 0.402,
+    "n_fired": 148,
+    "ev_pct": 0.8,
+    "win_pct": 53.4
+  },
+  "reg_ic_test": 0.0175,
+  "ruleB_ev_floor_0.5pct": {
+    "n_fired": 206,
+    "ev_pct": 1.33,
+    "win_pct": 58.3
+  },
+  "test_by_universe_descriptive": {
+    "old_11": {
+      "rows": 84,
+      "fired_q60": 54,
+      "fired_ev_pct": 2.04,
+      "takeall_ev_pct": 2.04
+    },
+    "new_16": {
+      "rows": 122,
+      "fired_q60": 94,
+      "fired_ev_pct": 0.09,
+      "takeall_ev_pct": 0.84
+    }
+  }
+}

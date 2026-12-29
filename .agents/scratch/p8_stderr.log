@@ -1,0 +1,38 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/Users/sully/Documents/projects/stocks/experiments/gbdt_expansion.py", line 455, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/Users/sully/Documents/projects/stocks/experiments/gbdt_expansion.py", line 446, in main
+    stage_data()
+  File "/Users/sully/Documents/projects/stocks/experiments/gbdt_expansion.py", line 274, in stage_data
+    yb = pd.crosstab(tr["sector"], tr["y_barrier"])
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/reshape/pivot.py", line 1099, in crosstab
+    df = DataFrame(data, index=common_idx)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/frame.py", line 769, in __init__
+    mgr = dict_to_mgr(data, index, columns, dtype=dtype, copy=copy)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/internals/construction.py", line 460, in dict_to_mgr
+    return arrays_to_mgr(arrays, columns, index, dtype=dtype, consolidate=copy)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/internals/construction.py", line 118, in arrays_to_mgr
+    arrays, refs = _homogenize(arrays, index, dtype)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/internals/construction.py", line 568, in _homogenize
+    val = val.reindex(index)
+          ^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/series.py", line 5525, in reindex
+    return super().reindex(
+           ^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/generic.py", line 5464, in reindex
+    return self._reindex_axes(
+           ^^^^^^^^^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/generic.py", line 5486, in _reindex_axes
+    new_index, indexer = ax.reindex(
+                         ^^^^^^^^^^^
+  File "/Users/sully/Documents/projects/stocks/.venv/lib/python3.12/site-packages/pandas/core/indexes/base.py", line 4253, in reindex
+    raise ValueError("cannot reindex on an axis with duplicate labels")
+ValueError: cannot reindex on an axis with duplicate labels

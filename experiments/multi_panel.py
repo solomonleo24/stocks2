@@ -80,7 +80,8 @@ def _fetch_spy_close() -> pd.Series:
 
 
 def build_ticker_dataset(ticker: str, spy_close: Optional[pd.Series] = None,
-                         force_rebuild: bool = False) -> "pd.DataFrame | None":
+                         force_rebuild: bool = False,
+                         sector: Optional[str] = None) -> "pd.DataFrame | None":
     """Build one ticker's candidate-trade Dataset as a flat DataFrame.
 
     Returns X (+fund_* merged), y labels, plus ticker/sector metadata columns on
@@ -89,7 +90,9 @@ def build_ticker_dataset(ticker: str, spy_close: Optional[pd.Series] = None,
     """
     from src.signals.dataset import build_dataset
 
-    sector = next((s for s, ts in SECTORS.items() if ticker in ts), "unknown")
+    # ``sector`` override lets later phases (e.g., phase-8's extended universe) tag rows
+    # with their own sector labels without mutating this module's frozen SECTORS table.
+    sector = sector or next((s for s, ts in SECTORS.items() if ticker in ts), "unknown")
     try:
         ds = build_dataset(ticker=ticker, horizon=HORIZON, market_close=spy_close,
                            lookback_bars=50)
