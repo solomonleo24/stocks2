@@ -1,0 +1,68 @@
+[dataset] AAPL: 1576 raw signals -> 128 rows (dropped NaN/incomplete-window: 71) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.11/ 0:0.36/ 1:0.53 | win-rate(y_meta)=0.680 | mean net ret=+4.83%
+[dataset] MSFT: 1418 raw signals -> 140 rows (dropped NaN/incomplete-window: 46) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.06/ 0:0.51/ 1:0.42 | win-rate(y_meta)=0.657 | mean net ret=+2.24%
+[dataset] GOOGL: 767 raw signals -> 89 rows (dropped NaN/incomplete-window: 14) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.16/ 0:0.42/ 1:0.43 | win-rate(y_meta)=0.663 | mean net ret=+2.48%
+[dataset] AMZN: 941 raw signals -> 118 rows (dropped NaN/incomplete-window: 18) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.11/ 0:0.55/ 1:0.34 | win-rate(y_meta)=0.644 | mean net ret=+1.34%
+[dataset] NVDA: 970 raw signals -> 104 rows (dropped NaN/incomplete-window: 25) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.13/ 0:0.41/ 1:0.45 | win-rate(y_meta)=0.663 | mean net ret=+4.65%
+[dataset] META: 498 raw signals -> 57 rows (dropped NaN/incomplete-window: 12) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.05/ 0:0.70/ 1:0.25 | win-rate(y_meta)=0.596 | mean net ret=+3.17%
+[dataset] AMD: 1301 raw signals -> 111 rows (dropped NaN/incomplete-window: 86) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.13/ 0:0.43/ 1:0.44 | win-rate(y_meta)=0.577 | mean net ret=+3.90%
+[dataset] INTC: 1511 raw signals -> 141 rows (dropped NaN/incomplete-window: 71) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.14/ 0:0.45/ 1:0.41 | win-rate(y_meta)=0.596 | mean net ret=+1.13%
+[dataset] QCOM: 1048 raw signals -> 136 rows (dropped NaN/incomplete-window: 20) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.12/ 0:0.56/ 1:0.32 | win-rate(y_meta)=0.544 | mean net ret=+0.68%
+[dataset] TXN: 1710 raw signals -> 141 rows (dropped NaN/incomplete-window: 102) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.11/ 0:0.53/ 1:0.35 | win-rate(y_meta)=0.617 | mean net ret=+1.80%
+[dataset] MU: 1320 raw signals -> 134 rows (dropped NaN/incomplete-window: 54) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.07/ 0:0.58/ 1:0.34 | win-rate(y_meta)=0.545 | mean net ret=+2.95%
+[dataset] AVGO: 622 raw signals -> 75 rows (dropped NaN/incomplete-window: 9) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.04/ 0:0.60/ 1:0.36 | win-rate(y_meta)=0.693 | mean net ret=+3.69%
+[dataset] MRVL: 777 raw signals -> 107 rows (dropped NaN/incomplete-window: 12) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.17/ 0:0.51/ 1:0.32 | win-rate(y_meta)=0.542 | mean net ret=+0.96%
+[dataset] LRCX: 1308 raw signals -> 142 rows (dropped NaN/incomplete-window: 48) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.10/ 0:0.55/ 1:0.35 | win-rate(y_meta)=0.613 | mean net ret=+2.28%
+[dataset] AMAT: 1475 raw signals -> 144 rows (dropped NaN/incomplete-window: 67) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.10/ 0:0.51/ 1:0.39 | win-rate(y_meta)=0.569 | mean net ret=+1.57%
+[dataset] KLAC: 1373 raw signals -> 135 rows (dropped NaN/incomplete-window: 70) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.07/ 0:0.55/ 1:0.39 | win-rate(y_meta)=0.607 | mean net ret=+3.42%
+[dataset] ON: 778 raw signals -> 100 rows (dropped NaN/incomplete-window: 15) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.09/ 0:0.60/ 1:0.31 | win-rate(y_meta)=0.540 | mean net ret=+1.25%
+[dataset] NXPI: 508 raw signals -> 66 rows (dropped NaN/incomplete-window: 8) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.08/ 0:0.56/ 1:0.36 | win-rate(y_meta)=0.652 | mean net ret=+2.80%
+[dataset] MPWR: 753 raw signals -> 89 rows (dropped NaN/incomplete-window: 12) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.09/ 0:0.52/ 1:0.39 | win-rate(y_meta)=0.640 | mean net ret=+4.33%
+[dataset] CRM: 727 raw signals -> 96 rows (dropped NaN/incomplete-window: 10) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.12/ 0:0.48/ 1:0.40 | win-rate(y_meta)=0.625 | mean net ret=+2.01%
+[dataset] ORCL: 1279 raw signals -> 139 rows (dropped NaN/incomplete-window: 49) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.12/ 0:0.55/ 1:0.34 | win-rate(y_meta)=0.626 | mean net ret=+2.10%
+[dataset] ADBE: 1304 raw signals -> 136 rows (dropped NaN/incomplete-window: 50) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.12/ 0:0.54/ 1:0.33 | win-rate(y_meta)=0.588 | mean net ret=+2.16%
+[dataset] NOW: 467 raw signals -> 60 rows (dropped NaN/incomplete-window: 12) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.15/ 0:0.47/ 1:0.38 | win-rate(y_meta)=0.600 | mean net ret=+1.85%
+[dataset] INTU: 1097 raw signals -> 143 rows (dropped NaN/incomplete-window: 18) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.15/ 0:0.51/ 1:0.34 | win-rate(y_meta)=0.615 | mean net ret=+1.46%
+[dataset] SNPS: 1087 raw signals -> 143 rows (dropped NaN/incomplete-window: 16) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.08/ 0:0.56/ 1:0.36 | win-rate(y_meta)=0.608 | mean net ret=+1.62%
+[dataset] CDNS: 1226 raw signals -> 137 rows (dropped NaN/incomplete-window: 41) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.09/ 0:0.50/ 1:0.41 | win-rate(y_meta)=0.664 | mean net ret=+2.69%
+[dataset] PANW: 501 raw signals -> 53 rows (dropped NaN/incomplete-window: 14) | features=85 (dropped degenerate: 1) | barrier mix -1/0/+1 = -1:0.17/ 0:0.40/ 1:0.43 | win-rate(y_meta)=0.660 | mean net ret=+3.41%
+[panel9mom] built 3064 rows across 27 tickers in 27.5s | span 1994-02-01 -> 2026-10-27
+[pit] fundamentals coverage: 2356/3064 rows have a cached filing on/before signal date
+[pit] fundamentals coverage: 2356/3064 rows have a cached filing on/before signal date
+[phase5] built relative-benchmark features for 2552 rows -> cached (rel_features_phase9_mom.pkl)
+{
+  "panel_rows": 3064,
+  "contract_d": 100,
+  "missing_contract_cols": [],
+  "train": {
+    "rows": 2353,
+    "tickers": 27,
+    "span": [
+      "2000-01-03",
+      "2023-10-30"
+    ],
+    "by_sector": {
+      "mega_cap_tech": 509,
+      "semis": 482,
+      "semis_hw_ext": 680,
+      "tech_sw_ext": 682
+    },
+    "takeall_ev_pct": 2.02,
+    "takeall_win_pct": 61.4
+  },
+  "test_held_aside": {
+    "rows": 199,
+    "tickers": 27,
+    "span": [
+      "2024-01-10",
+      "2025-10-30"
+    ],
+    "by_sector": {
+      "mega_cap_tech": 42,
+      "semis": 33,
+      "semis_hw_ext": 61,
+      "tech_sw_ext": 63
+    },
+    "takeall_ev_pct": 2.42,
+    "takeall_win_pct": 62.3
+  }
+}

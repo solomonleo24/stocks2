@@ -1,0 +1,37 @@
+{
+  "panel_rows": 3064,
+  "contract_d": 100,
+  "missing_contract_cols": [],
+  "train": {
+    "rows": 2353,
+    "tickers": 27,
+    "span": [
+      "2000-01-03",
+      "2023-10-30"
+    ],
+    "by_sector": {
+      "mega_cap_tech": 509,
+      "semis": 482,
+      "semis_hw_ext": 680,
+      "tech_sw_ext": 682
+    },
+    "takeall_ev_pct": 2.02,
+    "takeall_win_pct": 61.4
+  },
+  "test_held_aside": {
+    "rows": 199,
+    "tickers": 27,
+    "span": [
+      "2024-01-10",
+      "2025-10-30"
+    ],
+    "by_sector": {
+      "mega_cap_tech": 42,
+      "semis": 33,
+      "semis_hw_ext": 61,
+      "tech_sw_ext": 63
+    },
+    "takeall_ev_pct": 2.42,
+    "takeall_win_pct": 62.3
+  }
+}
