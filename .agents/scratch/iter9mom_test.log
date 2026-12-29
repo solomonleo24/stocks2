@@ -1,0 +1,61 @@
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+[pit] fundamentals coverage: 2356/3064 rows have a cached filing on/before signal date
+[phase5] using cached relative-benchmark features
+{
+  "test_n": 199,
+  "winner_clf_params": {
+    "max_depth": 2,
+    "learning_rate": 0.03,
+    "n_estimators": 150
+  },
+  "winner_reg_params": {
+    "max_depth": 3,
+    "learning_rate": 0.1,
+    "n_estimators": 400
+  },
+  "takeall_ev_pct": 2.42,
+  "takeall_win_pct": 62.3,
+  "clf_macro_ovr_auc_test": 0.6967,
+  "ruleA_q60_gate": {
+    "cut_from_train_oof": 0.395,
+    "n_fired": 158,
+    "ev_pct": 3.31,
+    "win_pct": 63.9
+  },
+  "reg_ic_test": 0.0595,
+  "ruleB_ev_floor_0.5pct": {
+    "n_fired": 199,
+    "ev_pct": 2.42,
+    "win_pct": 62.3
+  },
+  "test_by_sector_descriptive": {
+    "mega_cap_tech": {
+      "rows": 42,
+      "fired_q60": 30,
+      "fired_ev_pct": 5.34,
+      "takeall_ev_pct": 4.61
+    },
+    "semis": {
+      "rows": 33,
+      "fired_q60": 27,
+      "fired_ev_pct": 4.27,
+      "takeall_ev_pct": 3.11
+    },
+    "semis_hw_ext": {
+      "rows": 61,
+      "fired_q60": 55,
+      "fired_ev_pct": 3.66,
+      "takeall_ev_pct": 3.76
+    },
+    "tech_sw_ext": {
+      "rows": 63,
+      "fired_q60": 46,
+      "fired_ev_pct": 1.0,
+      "takeall_ev_pct": -0.7
+    }
+  }
+}
+[test9mom] logged -> .agents/scratch/phase9_mom_test_read.json

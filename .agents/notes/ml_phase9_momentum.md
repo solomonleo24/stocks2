@@ -91,9 +91,78 @@ more candidate rows than dips on the identical universe AND a HIGHER uncondition
 The higher base rate is exactly WHY the iteration-0 lesson applies with extra force here: any model must
 beat "take every breakout" before it counts as adding value.
 
-Next step when resuming: `--stage grid` (TRAIN-only 12-config sweep × 2 heads + winner perms, n=60 draws);
-TEST stays frozen until winners land in `scratch/phase9_mom_grid_results.json`.
+## Iteration 9.1 — TRAIN-only grid search (`--stage grid`; log `.agents/scratch/iter9mom_grid.log`)
+Purged expanding cross-ticker-date folds over all 2353 TRAIN rows; identical recipe to phase-8's iter-24
+(same GRID, same fold-local impute+winsorize, same selection metrics). XGB fits ~0.5–5s each as before.
+
+### Classifier head (y_barrier multi:softprob; metric macro-OVR AUC) — headline landscape
+| config | macro-OVR AUC | q75-gated EV |
+|---|---|---|
+| **d2 / lr.03 / 150 ← WINNER** | **0.6644** | +1.76% |
+| d2 / lr.05 / 150 | 0.6589 | +2.13% |
+| d3 / lr.03 / 150 | 0.6582 | +1.78% |
+| …12 configs total | 0.631–0.664 | +1.58…+2.18% |
+
+Winner label-permutation p at reduced n=60 draws: **p = 0.0164** — same "SIGNAL?" tier as the dip track's
+iter-24 winner (p=0.016); an order of magnitude short of the carried-over strict bar (~p ≤ 0.002). The
+flat-plateau signature reproduced verbatim (spread ≈ 0.033 AUC across the whole grid; shallower/slower won
+on AUC but not on gated EV). Descriptive era ICs of the winner's P(target) score: **−0.052 / −0.139 /
++0.003** — the mid-era (2013→2018) collapse seen in EVERY prior phase survived into this track unchanged.
+q75-gated EVs (+1.58…+2.18%) straddle the TRAIN take-all base rate (+2.02%) — gating adds ~nothing inside
+TRAIN, exactly as it didn't for dips.
+
+### Regression head (y_ret huber; metric Spearman IC)
+Best config d3 / lr.10 / 400 → **IC +0.0083**, permutation p = 0.39 (noise). Every cell landed between
+−0.018 and +0.008. Magnitude/EV regression has now failed a SIXTH way (dip: ridge, huber@SPY-era, sector
+heads, iter-21 TEST, GBDT-huber; here: momentum GBDT-huber) — closed for good across BOTH tracks unless a
+fresh pre-registration intervenes. One descriptive curiosity recorded without claiming anything: the reg
+head's era pattern is roughly the MIRROR of the dip track's — positive only in era 2 (+0.09…+0.14 vs dip's
+−0.13 mid-era), negative at both ends. If real beyond noise, that says the 2013–2018 regime paid
+continuation-ranking and punished reversion-ranking on these names symmetrically — but perm p=0.39 means we
+cannot believe it yet.
+
+## Iteration 9.2 — SINGLE frozen TEST read (`--stage test`; this-track touch #1 of 1; log/JSON
+`.agents/scratch/iter9mom_test.{log,json}`). Executed exactly once against full-train artifacts with
+params frozen to the 9.1 winners; nothing tuned afterward.
+
+Baselines first (always): TEST n=199 take-all = **+2.42%/trade win 62.3%** — momentum continuations beat
+the dip track's TEST base rate (+1.33%/58.3%) on its own slice, consistent with the TRAIN-side gap.
+
+| read | value | vs reference |
+|---|---|---|
+| clf macro-OVR AUC (TEST) | **0.697** | dip iter-25 artifact read 0.651 on its TEST — same order; different rows so no like-for-like claim |
+| rule (a): q60 gate, cut from THIS fit's TRAIN-OOF (0.395) | fired 158/199 → EV **+3.31%** / win 63.9% | **ABOVE take-all (+2.42/62.3)** — the locked phase-7e rule did NOT fail here, unlike dip where it destroyed expectancy; but n_fired=158/199 means the gate is barely selective and one small-sample read can't separate skill from luck (perm p was already sub-strict-bar in TRAIN) |
+| rule (b): isotonic-calibrated huber EV floor ≥ +0.5% | fired **199/199** ≡ take-all | plateau saturation reproduced a THIRD time (phase-7c, iter-25, now) — calibration maps nearly everything above the floor; zero selectivity content, as expected given reg IC ≈ 0 |
+| reg IC (TEST) | +0.060 | weakly positive, far too small to trade on; era diagnostics mixed/negative — diagnostic only per guardrail |
+
+Descriptive per-sector split (context only, zero selection): mega_cap_tech fired-q60 EV +5.34% vs its own
+take-all +4.61%; semis +4.27 vs +3.11; hw_ext +3.66 vs +3.76 (gate inert); tech_sw_ext **+1.00 vs −0.70**
+(software's TEST-era breakouts were the weakest group overall but the only place gating flipped sign).
+No selection was made on any of these.
+
+## Verdict after iteration 9.2 (H17 first full cycle)
+1. The mirror WORKS structurally: momentum rows assemble cleanly through inherited machinery (100/100
+   contract columns, 77% PIT coverage), and the classifier reproduces the dip track's profile (plateau,
+   mid-era collapse, timeout-vs-target discrimination) at comparable-or-slightly-better AUC levels.
+2. NO edge claim attaches: best TRAIN perm p = 0.0164 « strict bar ~0.002 with ledger carry-over ≈100+
+   configs; the one encouraging number (q60 gate beating take-all on TEST) is a single small-n read on a
+   barely-selective gate whose TRAIN-side permutation already said "maybe noise" — recorded as candidate
+   signal for FUTURE pre-registration, never promoted.
+3. Magnitude regression closed across both tracks (six failures). Gate calibration saturation confirmed a
+   third time. Era instability survived intact — consistent with phase-8's conclusion that WHAT differs
+   between eras (macro/breadth regime context), not row count or model class, is the binding constraint.
+4. Ledger: +24 grid configs + 2 winner perms this session (≈126+ total). This track's single frozen TEST
+   read is now CONSUMED (#1 of 1); any further momentum claims need fresh rows/features under a new
+   pre-registration, and HOLDOUT remains untouched by every code path in the repo.
+
+### What would justify iteration 9.3+ (fresh pre-registration required)
+- The lever phase-8 named as never-pulled is the obvious next hypothesis: macro/cross-asset regime context
+  (credit spreads, breadth, VIX term structure) so models condition on WHY era 2 flips sign in BOTH tracks.
+- Alternatively: the q60-gate-beats-take-all observation could motivate a bootstrap/stability analysis on
+  TRAIN folds only (no new TEST reads available in this track) before touching more data.
 
 ## Ledger
-Phase-9 configs so far: 0 model fits (scaffolding only). Carry-over ledger ≈100+ → strict bar ~p ≤ 0.002.
-TEST touches in this track: 0 of 1. HOLDOUT: never entered any code path (asserted at frame level).
+Carry-over from phases 1–8: ≈100+ configs; plus this track's +24 grid cells and +2 winner permutation
+reads ≈ **≈126+ total** → strict bar stays ~p ≤ 0.002. Best momentum perm p to date: 0.0164 (SIGNAL?-tier,
+never an edge claim). This track's frozen TEST read: **consumed (#1 of 1)** at iteration 9.2. HOLDOUT:
+never entered any code path (asserted at frame level in `phase9_frames`).

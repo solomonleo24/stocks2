@@ -1,0 +1,350 @@
+{
+  "grid": {
+    "clf": [
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.03,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.6644,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.76,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.052 | era2(2013-03-05->2018-07-11) n=628 ic=-0.139 | era3(2018-07-12->2023-10-30) n=627 ic=+0.003",
+        "seconds": 2.3,
+        "perm_p_n60": 0.0164
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.03,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6506,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.97,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.026 | era2(2013-03-05->2018-07-11) n=628 ic=-0.094 | era3(2018-07-12->2023-10-30) n=627 ic=-0.047",
+        "seconds": 3.6
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.05,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.6589,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.13,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.048 | era2(2013-03-05->2018-07-11) n=628 ic=-0.103 | era3(2018-07-12->2023-10-30) n=627 ic=-0.016",
+        "seconds": 1.4
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.05,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6404,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.05,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=-0.078 | era3(2018-07-12->2023-10-30) n=627 ic=-0.060",
+        "seconds": 3.6
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.1,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.6476,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.58,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.030 | era2(2013-03-05->2018-07-11) n=628 ic=-0.075 | era3(2018-07-12->2023-10-30) n=627 ic=-0.077",
+        "seconds": 1.4
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.1,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6311,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.08,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.007 | era2(2013-03-05->2018-07-11) n=628 ic=-0.053 | era3(2018-07-12->2023-10-30) n=627 ic=-0.082",
+        "seconds": 3.6
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.03,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.6582,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.78,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.053 | era2(2013-03-05->2018-07-11) n=628 ic=-0.102 | era3(2018-07-12->2023-10-30) n=627 ic=-0.025",
+        "seconds": 2.1
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.03,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6419,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.18,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.029 | era2(2013-03-05->2018-07-11) n=628 ic=-0.065 | era3(2018-07-12->2023-10-30) n=627 ic=-0.066",
+        "seconds": 5.3
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.05,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.6486,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.76,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.043 | era2(2013-03-05->2018-07-11) n=628 ic=-0.090 | era3(2018-07-12->2023-10-30) n=627 ic=-0.063",
+        "seconds": 2.1
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.05,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6375,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.0,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.014 | era2(2013-03-05->2018-07-11) n=628 ic=-0.061 | era3(2018-07-12->2023-10-30) n=627 ic=-0.078",
+        "seconds": 5.2
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.1,
+          "n_estimators": 150
+        },
+        "macro_ovr_auc": 0.638,
+        "n_covered": 1883,
+        "q75_ev_pct": 1.8,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.005 | era2(2013-03-05->2018-07-11) n=628 ic=-0.074 | era3(2018-07-12->2023-10-30) n=627 ic=-0.080",
+        "seconds": 2.0
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.1,
+          "n_estimators": 400
+        },
+        "macro_ovr_auc": 0.6334,
+        "n_covered": 1883,
+        "q75_ev_pct": 2.13,
+        "majority_base": 0.511,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=+0.004 | era2(2013-03-05->2018-07-11) n=628 ic=-0.069 | era3(2018-07-12->2023-10-30) n=627 ic=-0.083",
+        "seconds": 5.0
+      }
+    ],
+    "reg": [
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.03,
+          "n_estimators": 150
+        },
+        "ic": -0.0177,
+        "rmse": 0.1192,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.061 | era2(2013-03-05->2018-07-11) n=628 ic=+0.104 | era3(2018-07-12->2023-10-30) n=627 ic=-0.041",
+        "seconds": 0.5
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.03,
+          "n_estimators": 400
+        },
+        "ic": 0.0042,
+        "rmse": 0.1219,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.139 | era3(2018-07-12->2023-10-30) n=627 ic=-0.048",
+        "seconds": 1.3
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.05,
+          "n_estimators": 150
+        },
+        "ic": -0.0169,
+        "rmse": 0.1211,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.045 | era2(2013-03-05->2018-07-11) n=628 ic=+0.098 | era3(2018-07-12->2023-10-30) n=627 ic=-0.064",
+        "seconds": 0.5
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.05,
+          "n_estimators": 400
+        },
+        "ic": -0.0059,
+        "rmse": 0.1243,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.137 | era3(2018-07-12->2023-10-30) n=627 ic=-0.078",
+        "seconds": 1.2
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.1,
+          "n_estimators": 150
+        },
+        "ic": -0.007,
+        "rmse": 0.1238,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.022 | era2(2013-03-05->2018-07-11) n=628 ic=+0.093 | era3(2018-07-12->2023-10-30) n=627 ic=-0.048",
+        "seconds": 0.5
+      },
+      {
+        "params": {
+          "max_depth": 2,
+          "learning_rate": 0.1,
+          "n_estimators": 400
+        },
+        "ic": -0.0087,
+        "rmse": 0.1278,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.008 | era2(2013-03-05->2018-07-11) n=628 ic=+0.102 | era3(2018-07-12->2023-10-30) n=627 ic=-0.081",
+        "seconds": 1.2
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.03,
+          "n_estimators": 150
+        },
+        "ic": -0.0158,
+        "rmse": 0.1201,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.062 | era2(2013-03-05->2018-07-11) n=628 ic=+0.134 | era3(2018-07-12->2023-10-30) n=627 ic=-0.054",
+        "seconds": 0.8
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.03,
+          "n_estimators": 400
+        },
+        "ic": -0.0035,
+        "rmse": 0.1226,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.022 | era2(2013-03-05->2018-07-11) n=628 ic=+0.142 | era3(2018-07-12->2023-10-30) n=627 ic=-0.076",
+        "seconds": 1.9
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.05,
+          "n_estimators": 150
+        },
+        "ic": -0.0178,
+        "rmse": 0.122,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.039 | era2(2013-03-05->2018-07-11) n=628 ic=+0.136 | era3(2018-07-12->2023-10-30) n=627 ic=-0.100",
+        "seconds": 0.7
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.05,
+          "n_estimators": 400
+        },
+        "ic": -0.017,
+        "rmse": 0.125,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.119 | era3(2018-07-12->2023-10-30) n=627 ic=-0.105",
+        "seconds": 1.9
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.1,
+          "n_estimators": 150
+        },
+        "ic": 0.0022,
+        "rmse": 0.1239,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=+0.012 | era2(2013-03-05->2018-07-11) n=628 ic=+0.143 | era3(2018-07-12->2023-10-30) n=627 ic=-0.107",
+        "seconds": 0.8
+      },
+      {
+        "params": {
+          "max_depth": 3,
+          "learning_rate": 0.1,
+          "n_estimators": 400
+        },
+        "ic": 0.0083,
+        "rmse": 0.1269,
+        "rmse_constant": 0.1137,
+        "n_covered": 1883,
+        "eras": "era1(2006-03-17->2013-03-05) n=628 ic=+0.034 | era2(2013-03-05->2018-07-11) n=628 ic=+0.124 | era3(2018-07-12->2023-10-30) n=627 ic=-0.106",
+        "seconds": 1.9,
+        "perm_p_n60": 0.3934
+      }
+    ]
+  },
+  "winner_clf": {
+    "params": {
+      "max_depth": 2,
+      "learning_rate": 0.03,
+      "n_estimators": 150
+    },
+    "macro_ovr_auc": 0.6644,
+    "n_covered": 1883,
+    "q75_ev_pct": 1.76,
+    "majority_base": 0.511,
+    "eras": "era1(2006-03-17->2013-03-05) n=628 ic=-0.052 | era2(2013-03-05->2018-07-11) n=628 ic=-0.139 | era3(2018-07-12->2023-10-30) n=627 ic=+0.003",
+    "seconds": 2.3,
+    "perm_p_n60": 0.0164
+  },
+  "winner_reg": {
+    "params": {
+      "max_depth": 3,
+      "learning_rate": 0.1,
+      "n_estimators": 400
+    },
+    "ic": 0.0083,
+    "rmse": 0.1269,
+    "rmse_constant": 0.1137,
+    "n_covered": 1883,
+    "eras": "era1(2006-03-17->2013-03-05) n=628 ic=+0.034 | era2(2013-03-05->2018-07-11) n=628 ic=+0.124 | era3(2018-07-12->2023-10-30) n=627 ic=-0.106",
+    "seconds": 1.9,
+    "perm_p_n60": 0.3934
+  }
+}

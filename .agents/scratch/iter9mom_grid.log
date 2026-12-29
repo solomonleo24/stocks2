@@ -1,0 +1,325 @@
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+/Users/sully/Documents/projects/stocks/experiments/phase4.py:224: RuntimeWarning: All-NaN slice encountered
+  med = np.nanmedian(xtr, axis=0)
+[pit] fundamentals coverage: 2356/3064 rows have a cached filing on/before signal date
+[phase5] using cached relative-benchmark features
+[grid9mom] TRAIN n=2353 | d=100 | TEST held aside (199 rows) — NOT read here
+
+=== GRID [clf] ===
+  {'max_depth': 2, 'learning_rate': 0.03, 'n_estimators': 150} -> macro_ovr_auc=0.6644 q75EV=1.76 [2.3s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.052 | era2(2013-03-05->2018-07-11) n=628 ic=-0.139 | era3(2018-07-12->2023-10-30) n=627 ic=+0.003
+  {'max_depth': 2, 'learning_rate': 0.03, 'n_estimators': 400} -> macro_ovr_auc=0.6506 q75EV=1.97 [3.6s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.026 | era2(2013-03-05->2018-07-11) n=628 ic=-0.094 | era3(2018-07-12->2023-10-30) n=627 ic=-0.047
+  {'max_depth': 2, 'learning_rate': 0.05, 'n_estimators': 150} -> macro_ovr_auc=0.6589 q75EV=2.13 [1.4s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.048 | era2(2013-03-05->2018-07-11) n=628 ic=-0.103 | era3(2018-07-12->2023-10-30) n=627 ic=-0.016
+  {'max_depth': 2, 'learning_rate': 0.05, 'n_estimators': 400} -> macro_ovr_auc=0.6404 q75EV=2.05 [3.6s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=-0.078 | era3(2018-07-12->2023-10-30) n=627 ic=-0.060
+  {'max_depth': 2, 'learning_rate': 0.1, 'n_estimators': 150} -> macro_ovr_auc=0.6476 q75EV=1.58 [1.4s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.030 | era2(2013-03-05->2018-07-11) n=628 ic=-0.075 | era3(2018-07-12->2023-10-30) n=627 ic=-0.077
+  {'max_depth': 2, 'learning_rate': 0.1, 'n_estimators': 400} -> macro_ovr_auc=0.6311 q75EV=2.08 [3.6s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.007 | era2(2013-03-05->2018-07-11) n=628 ic=-0.053 | era3(2018-07-12->2023-10-30) n=627 ic=-0.082
+  {'max_depth': 3, 'learning_rate': 0.03, 'n_estimators': 150} -> macro_ovr_auc=0.6582 q75EV=1.78 [2.1s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.053 | era2(2013-03-05->2018-07-11) n=628 ic=-0.102 | era3(2018-07-12->2023-10-30) n=627 ic=-0.025
+  {'max_depth': 3, 'learning_rate': 0.03, 'n_estimators': 400} -> macro_ovr_auc=0.6419 q75EV=2.18 [5.3s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.029 | era2(2013-03-05->2018-07-11) n=628 ic=-0.065 | era3(2018-07-12->2023-10-30) n=627 ic=-0.066
+  {'max_depth': 3, 'learning_rate': 0.05, 'n_estimators': 150} -> macro_ovr_auc=0.6486 q75EV=1.76 [2.1s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.043 | era2(2013-03-05->2018-07-11) n=628 ic=-0.090 | era3(2018-07-12->2023-10-30) n=627 ic=-0.063
+  {'max_depth': 3, 'learning_rate': 0.05, 'n_estimators': 400} -> macro_ovr_auc=0.6375 q75EV=2.0 [5.2s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.014 | era2(2013-03-05->2018-07-11) n=628 ic=-0.061 | era3(2018-07-12->2023-10-30) n=627 ic=-0.078
+  {'max_depth': 3, 'learning_rate': 0.1, 'n_estimators': 150} -> macro_ovr_auc=0.638 q75EV=1.8 [2.0s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.005 | era2(2013-03-05->2018-07-11) n=628 ic=-0.074 | era3(2018-07-12->2023-10-30) n=627 ic=-0.080
+  {'max_depth': 3, 'learning_rate': 0.1, 'n_estimators': 400} -> macro_ovr_auc=0.6334 q75EV=2.13 [5.0s] | era1(2006-03-17->2013-03-05) n=628 ic=+0.004 | era2(2013-03-05->2018-07-11) n=628 ic=-0.069 | era3(2018-07-12->2023-10-30) n=627 ic=-0.083
+
+=== GRID [reg] ===
+  {'max_depth': 2, 'learning_rate': 0.03, 'n_estimators': 150} -> ic=-0.0177 q75EV= [0.5s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.061 | era2(2013-03-05->2018-07-11) n=628 ic=+0.104 | era3(2018-07-12->2023-10-30) n=627 ic=-0.041
+  {'max_depth': 2, 'learning_rate': 0.03, 'n_estimators': 400} -> ic=0.0042 q75EV= [1.3s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.139 | era3(2018-07-12->2023-10-30) n=627 ic=-0.048
+  {'max_depth': 2, 'learning_rate': 0.05, 'n_estimators': 150} -> ic=-0.0169 q75EV= [0.5s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.045 | era2(2013-03-05->2018-07-11) n=628 ic=+0.098 | era3(2018-07-12->2023-10-30) n=627 ic=-0.064
+  {'max_depth': 2, 'learning_rate': 0.05, 'n_estimators': 400} -> ic=-0.0059 q75EV= [1.2s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.137 | era3(2018-07-12->2023-10-30) n=627 ic=-0.078
+  {'max_depth': 2, 'learning_rate': 0.1, 'n_estimators': 150} -> ic=-0.007 q75EV= [0.5s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.022 | era2(2013-03-05->2018-07-11) n=628 ic=+0.093 | era3(2018-07-12->2023-10-30) n=627 ic=-0.048
+  {'max_depth': 2, 'learning_rate': 0.1, 'n_estimators': 400} -> ic=-0.0087 q75EV= [1.2s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.008 | era2(2013-03-05->2018-07-11) n=628 ic=+0.102 | era3(2018-07-12->2023-10-30) n=627 ic=-0.081
+  {'max_depth': 3, 'learning_rate': 0.03, 'n_estimators': 150} -> ic=-0.0158 q75EV= [0.8s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.062 | era2(2013-03-05->2018-07-11) n=628 ic=+0.134 | era3(2018-07-12->2023-10-30) n=627 ic=-0.054
+  {'max_depth': 3, 'learning_rate': 0.03, 'n_estimators': 400} -> ic=-0.0035 q75EV= [1.9s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.022 | era2(2013-03-05->2018-07-11) n=628 ic=+0.142 | era3(2018-07-12->2023-10-30) n=627 ic=-0.076
+  {'max_depth': 3, 'learning_rate': 0.05, 'n_estimators': 150} -> ic=-0.0178 q75EV= [0.7s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.039 | era2(2013-03-05->2018-07-11) n=628 ic=+0.136 | era3(2018-07-12->2023-10-30) n=627 ic=-0.100
+  {'max_depth': 3, 'learning_rate': 0.05, 'n_estimators': 400} -> ic=-0.017 q75EV= [1.9s] | era1(2006-03-17->2013-03-05) n=628 ic=-0.025 | era2(2013-03-05->2018-07-11) n=628 ic=+0.119 | era3(2018-07-12->2023-10-30) n=627 ic=-0.105
+  {'max_depth': 3, 'learning_rate': 0.1, 'n_estimators': 150} -> ic=0.0022 q75EV= [0.8s] | era1(2006-03-17->2013-03-05) n=628 ic=+0.012 | era2(2013-03-05->2018-07-11) n=628 ic=+0.143 | era3(2018-07-12->2023-10-30) n=627 ic=-0.107
+  {'max_depth': 3, 'learning_rate': 0.1, 'n_estimators': 400} -> ic=0.0083 q75EV= [1.9s] | era1(2006-03-17->2013-03-05) n=628 ic=+0.034 | era2(2013-03-05->2018-07-11) n=628 ic=+0.124 | era3(2018-07-12->2023-10-30) n=627 ic=-0.106
+
+WINNERS: {"clf": {"max_depth": 2, "learning_rate": 0.03, "n_estimators": 150}, "reg": {"max_depth": 3, "learning_rate": 0.1, "n_estimators": 400}}
+[grid9mom] winner [clf] stat=0.6644 perm p=(60 draws) 0.0164
+[grid9mom] winner [reg] stat=0.0083 perm p=(60 draws) 0.3934
+
+[grid9mom] saved -> .agents/scratch/phase9_mom_grid_results.json
