@@ -170,3 +170,65 @@ def test_early_signals_without_full_window_are_excluded():
     if len(short):
         first_pos = min(df.index.get_loc(ts) for ts in short.X.index)
         assert first_pos + 1 >= 300
+
+
+# ---------------------------------------------------------------------------
+# Unified setups mode (unified_setup_labels_plan.md)
+# ---------------------------------------------------------------------------
+
+def test_unified_setups_mode_columns_and_directions():
+    from src.signals.setups import DEFAULT_SETUPS
+
+    df = oscillating_bars(n=900, seed=4)
+    ds = build_dataset(ohlcv=df, setups=list(DEFAULT_SETUPS.values()))
+    assert len(ds) > 0
+    # Provenance lives on y only; X stays feature-pure.
+    for col in ("setup_classes", "direction"):
+        assert col in ds.y.columns and col not in ds.X.columns
+    # Every kept row was actually selected by SOME class and carries a ±1 direction.
+    all_classes = set()
+    for joined in ds.y["setup_classes"]:
+        all_classes.update(joined.split("|"))
+    assert all_classes <= set(DEFAULT_SETUPS)
+    assert ds.y["direction"].isin([-1.0, 1.0]).all()
+    # No-NaN guarantee still holds across the extended numeric frame.
+    numeric = ds.y.select_dtypes("number")
+    assert not numeric.isna().any(axis=None)
+
+
+def test_legacy_path_byte_equal_with_explicit_rev_buy_only():
+    """setups=[rev_buy] must reproduce the legacy dip dataset exactly (D2 parity)."""
+    from src.signals.labels import select_signal_rows
+    from src.signals.setups import DEFAULT_SETUPS
+
+    df = oscillating_bars(n=700, seed=6)
+    thr = DEFAULT_SETUPS["rev_buy"].signed_threshold          # keep parity with whatever the registry holds
+    legacy = build_dataset(ohlcv=df, z_col="z_20", z_threshold=thr, z_lookback=5)
+    unified = build_dataset(ohlcv=df, setups=[DEFAULT_SETUPS["rev_buy"]])
+
+    num_cols = ["y_barrier", "y_ret", "y_meta", "entry_price", "upper", "lower", "exit_price"]
+    np.testing.assert_allclose(legacy.X.to_numpy(float), unified.X.to_numpy(float))
+    np.testing.assert_allclose(legacy.y[num_cols].to_numpy(float), unified.y[num_cols].to_numpy(float), equal_nan=True)
+    pd.testing.assert_index_equal(pd.DatetimeIndex(legacy.y.t_exit.dropna()),
+                                  pd.DatetimeIndex(unified.y.t_exit.dropna()))
+    # Legacy mode never carries provenance columns; unified mode always does.
+    assert "setup_classes" not in legacy.y.columns
+    assert (unified.y["direction"] == 1.0).all()          # rev_buy is long-only
+
+
+def test_unified_mode_short_rows_mirror_geometry():
+    """A short candidate's y frame shows target-below/stop-above audit levels."""
+    import pandas as pd
+    from src.signals.setups import SetupSpec
+
+    df = oscillating_bars(n=800, seed=9, dip_depth=7.0)
+    short_spec = SetupSpec(name="fake_rev_short", direction=-1, threshold=1.5, side="above", trigger_side="down")
+    ds = build_dataset(ohlcv=df, setups=[short_spec])
+    if len(ds):
+        row = ds.y.iloc[0]
+        e = float(row.entry_price); up = float(row.upper); lo = float(row.lower)
+        assert lo < e < up                                   # name-true regardless of direction
+        # Short trade space: profit BELOW entry means lower level IS the target side.
+        gross_if_stop = -(row.exit_price / e - 1.0)
+        expected_net = gross_if_stop - 0.002
+        assert abs(float(row.y_ret) - expected_net) < 1e-9   # y_ret signed by d consistently

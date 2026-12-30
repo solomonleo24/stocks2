@@ -53,6 +53,7 @@ import numpy as np
 import pandas as pd
 
 from src.signals.labels import DEFAULT_HORIZON, build_labels, select_signal_rows
+from src.signals.setups import SetupSpec, direction_map, select_setup_rows
 
 
 @dataclasses.dataclass(frozen=True)
@@ -137,6 +138,7 @@ def build_dataset(
     z_lookback: int = 5,
     skip_overlapping_signals: bool = True,
     lookback_bars: int = 40,
+    setups: Optional[list[SetupSpec]] = None,
 ) -> Dataset:
     """Build cleaned candidate-trade (X, y) frames from one ticker's bars.
 
@@ -165,6 +167,14 @@ def build_dataset(
         lookback_bars: Raw OHLCV window length stored per row in
             ``Dataset.raw_windows`` for raw-window indicator networks. Rows
             lacking a complete window are dropped with NaN rows.
+        setups: Optional unified setup specs (from src.signals.setups;
+            default all four via DEFAULT_SETUPS when given a non-empty list).
+            When supplied, candidate selection switches from the legacy
+            dip-rule parameters above to the declarative classes, labels mirror
+            geometry per trade direction, and y gains ``setup_classes``
+            ('|'-joined class names; no cross-class dedupe means one day may
+            carry several) plus a numeric ``direction`` column. Ignored when
+            None → exact legacy dip-only behavior.
 
     Returns:
         Dataset whose X and y share exactly the surviving signal-day index
@@ -180,17 +190,40 @@ def build_dataset(
 
     from src.signals import _normalize_ohlcv, fetch_daily, feature_frame
 
-    df = _normalize_ohlcv(ohlcv) if ohlcv is not None else fetch_daily(ticker, period=period)
+    # Both branches run through _normalize_ohlcv (canonical casing AND drops
+    # incomplete-session placeholder bars): select_setup_rows / direction_map /
+    # raw-window slicing below all assume one gap-free index shared with feats.
+    df = _normalize_ohlcv(ohlcv if ohlcv is not None else fetch_daily(ticker, period=period))
     name = ticker if ticker is not None else "custom"
 
     # Cross-sectional columns come along only with market data; keep schema stable.
     mkt = _align_market(market_close, df.index) if market_close is not None else None
-    x_full = feature_frame(df, market_close=mkt)
-    lab_full = build_labels(df, horizon=horizon, profit_units=profit_units,
-                            stop_units=stop_units, cost_roundtrip=cost_roundtrip)
+    use_setups = bool(setups)
+    feats = feature_frame(df, market_close=mkt)
 
-    signals = select_signal_rows(df, z_col=z_col, z_threshold=z_threshold,
-                                 z_lookback=z_lookback)
+    x_full = feats                                                 # single build shared by both modes
+
+    if use_setups:
+        from src.signals.setups import DEFAULT_SETUPS as _DS  # anchor doc; explicit list wins
+        sel = select_setup_rows(df, features=feats, setups=list(setups))
+        dirs_series = direction_map(sel, df.index)                 # +1/-1/NaN per bar; unselected NaN
+        # No cross-class dedupe (D3): all qualifying classes on one date join that
+        # row's setup_classes label instead of suppressing siblings. A day carries at
+        # most ONE direction because up/down triggers are mutually exclusive in price.
+        classes_by_day = (sel.assign(signal_date=pd.to_datetime(sel["signal_date"]))
+                            .groupby("signal_date")["setup_class"]
+                            .apply(lambda s: "|".join(sorted(s))))
+        signals = pd.DatetimeIndex(classes_by_day.index)
+        lab_full = build_labels(df, horizon=horizon, profit_units=profit_units,
+                                stop_units=stop_units, cost_roundtrip=cost_roundtrip,
+                                directions=dirs_series)
+        y_dir_col = dirs_series.reindex(df.index).astype(float)    # numeric column for y audit trail
+    else:
+        signals = select_signal_rows(df, z_col=z_col, z_threshold=z_threshold,
+                                     z_lookback=z_lookback)
+        dirs_series = None
+        lab_full = build_labels(df, horizon=horizon, profit_units=profit_units,
+                                stop_units=stop_units, cost_roundtrip=cost_roundtrip)
     n_raw = len(signals)
 
     # Cleaning step 1: fully labelable rows only (no tail-window NaN labels).
@@ -219,7 +252,6 @@ def build_dataset(
         )
 
     idx_all = pd.DatetimeIndex(sorted(kept_idx))
-    positions = df.index.get_indexer(idx_all)
 
     # Cleaning step 3: strict no-NaN policy across ALL THREE artifacts — any
     # row with a non-finite value anywhere in X or in y's numeric columns, or
@@ -233,6 +265,8 @@ def build_dataset(
         ok_win = (pos + 1 >= lookback_bars) & (pos >= 0)   # window incl. signal bar fits in history
         return ok_x & ok_y & ok_win
 
+    # Labels are built ONCE here using whichever selection mode is active;
+    # kept_idx already guarantees labelability on its rows.
     probe_X = x_full.loc[idx_all]
     probe_y = lab_full.loc[idx_all]
 
@@ -250,6 +284,11 @@ def build_dataset(
 
     X = probe_X.loc[idx].copy()
     y = probe_y.loc[idx].copy()
+    if use_setups:
+        # Unified-mode provenance on the label frame itself (never leaks into X):
+        # which classes fired that day ('|'-joined) and the trade's signed direction.
+        y["setup_classes"] = classes_by_day.reindex(idx).astype(str)
+        y["direction"] = y_dir_col.reindex(idx)
 
     # Raw lookback blocks for the retained rows: [t - L + 1 .. t] inclusive,
     # oldest first; channels pinned to fixed OHLCV order. Rows here already
@@ -281,15 +320,25 @@ def _align_market(market_close: Optional[pd.Series], index: pd.DatetimeIndex) ->
 
 def _log_summary(ds: Dataset, dropped_degenerate: int, horizon: int,
                  dropped_nan: int = 0) -> None:
-    """One-line audit trail of what cleaning produced (stdout-friendly)."""
+    """One-line audit trail of what cleaning produced (stdout-friendly).
+
+    In unified-setup mode the class mix ('setup_classes' column) is appended so
+    a single glance shows both outcome balance and which candidates populated
+    the frame — momentum vs reversion proportions matter when comparing tracks.
+    """
     labeled = ds.y["y_barrier"].value_counts(normalize=True).sort_index()
     dist = "/".join(f"{int(k * 1):>2}:{v:.2f}" for k, v in labeled.items())
+    extra = ""
+    if "setup_classes" in ds.y.columns:
+        mix = (ds.y["setup_classes"].str.split("|").explode().value_counts(normalize=True)
+               .round(2).to_dict())
+        extra = f" | classes={mix}"
     print(
         f"[dataset] {ds.ticker}: {ds.n_signals_before_cleaning} raw signals -> "
         f"{len(ds)} rows (dropped NaN/incomplete-window: {dropped_nan}) | "
         f"features={ds.X.shape[1]} (dropped degenerate: {dropped_degenerate}) "
         f"| barrier mix -1/0/+1 = {dist} | win-rate(y_meta)="
-        f"{ds.y['y_meta'].mean():.3f} | mean net ret={ds.y['y_ret'].mean():+.2%}"
+        f"{ds.y['y_meta'].mean():.3f} | mean net ret={ds.y['y_ret'].mean():+.2%}{extra}"
     )
 
 
