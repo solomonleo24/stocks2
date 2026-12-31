@@ -1,12 +1,16 @@
-"""Primary direct-EV indicator heads — committed 2026-12-30 after >= 2024 sandbox walk-forward validation.
+"""Primary direct-EV indicator heads — mega-cap-tech sector models, trained on that universe only.
 
-Two heads are production-primary for stretched-entry signals; everything else in
-``data/models/ev_reg_*.pkl`` is research-grade:
+Canonical artifact home is ``src/signals/models/*.pkl`` with the registry at
+``registry.json`` beside them; train/retrain new sectors via ``scripts/train_sector_head.py``
+(the ``ticker-intake`` skill documents the full backfill -> retrain workflow).
 
-* ``momentum_long_s1``   — ev_reg_gbdt_huber_momentum_s1.pkl  (PRUNED 56-col contract fit)
-                           fires when predicted net trade EV > 0.
-* ``reversion_buy_s1.5`` — ev_reg_gbdt_huber_reversion_s1.5.pkl (FULL 78-col build)
-                           fires when predicted net trade EV > 0.
+Two heads are production-primary for stretched-entry signals; research-grade variants
+remain under ``data/models/ev_reg_*.pkl``:
+
+* ``mega_cap_tech.momentum`` — mega_cap_tech_momentum_s1_ev_gbdt_huber.pkl (PRUNED 56-col fit),
+                               z_20 > +1.0sigma setups, fires when predicted net trade EV > 0.
+* ``mega_cap_tech.reversion`` — mega_cap_tech_reversion_s1p5_ev_gbdt_huber.pkl (FULL-78 build),
+                               z_20 < -1.5sigma setups, same pred-EV > 0 rule.
 
 Validation of record (scripts/run_ev_walkforward_sandbox.py, data/sandbox_reports/):
 expanding quarterly folds from 2024-01-01 over NVDA/AMD/AMZN/META/AAPL/MSFT/GOOGL,
@@ -36,16 +40,16 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-MODELS_DIR = ROOT / "data" / "models"
-
-FIRE_THRESHOLD_DEFAULT = 0.0   # rule of record: predicted EV > 0 (margin τ variants rejected — see module docstring)
+MODELS_DIR = Path(__file__).resolve().parent / "models"          # canonical artifact home (tracked)
+REGISTRY_PATH = MODELS_DIR / "registry.json"
 
 
 @dataclass(frozen=True)
 class PrimaryHead:
     """A deployable direct-EV regression head with its firing contract."""
 
-    name: str                       # registry key, e.g. "momentum_long_s1"
+    name: str                       # registry key, e.g. "mega_cap_tech.momentum"
+    sector: str                     # universe the model was trained on, e.g. "mega_cap_tech"
     artifact_path: Path
     track: str                      # "momentum" | "reversion"
     threshold_sigma: float          # setup z-threshold the dataset was built at (informational)
@@ -81,25 +85,36 @@ class PrimaryHead:
 
 _CACHE: dict[str, PrimaryHead] = {}
 
-_HEAD_ARTIFACTS: dict[str, dict[str, Any]] = {
-    "momentum_long_s1": {
-        "artifact_path": MODELS_DIR / "ev_reg_gbdt_huber_momentum_s1.pkl",
-        "track": "momentum",
-        "threshold_sigma": 1.0,
-    },
-    "reversion_buy_s1.5": {
-        "artifact_path": MODELS_DIR / "ev_reg_gbdt_huber_reversion_s1.5.pkl",
-        "track": "reversion",
-        "threshold_sigma": 1.5,
-    },
-}
+# Rule of record: predicted EV > 0 fires (margin tau variants tested and rejected —
+# .agents/notes/primary_ev_heads_committed.md).
+FIRE_THRESHOLD_DEFAULT = 0.0
+
+
+def _registry() -> dict[str, Any]:
+    import json
+    return json.loads(REGISTRY_PATH.read_text())
+
+
+def list_primary_heads() -> dict[str, dict[str, Any]]:
+    """Flat view of every committed head across sectors: key -> registry fields.
+
+    Returns:
+        Mapping keyed ``"{sector}.{track}"`` with sector/track/artifact/fire_rule etc.
+    """
+    out: dict[str, dict[str, Any]] = {}
+    for sector, spec in _registry().get("sectors", {}).items():
+        for track, tspec in spec.get("tracks", {}).items():
+            out[f"{sector}.{track}"] = {"sector": sector, **tspec}
+    return out
 
 
 def load_primary_head(name: str, fire_threshold: float = FIRE_THRESHOLD_DEFAULT) -> PrimaryHead:
-    """Load (and memoise) a committed primary head by registry name.
+    """Load (and memoise) a committed primary head by ``"{sector}.{track}"`` key.
 
     Args:
-        name: One of :data:`_HEAD_ARTIFACTS` keys ("momentum_long_s1" | "reversion_buy_s1.5").
+        name: Registry key, e.g. "mega_cap_tech.momentum" or "mega_cap_tech.reversion"
+              (see :func:`list_primary_heads`; legacy aliases momentum_long_s1 /
+              reversion_buy_s1.5 still resolve).
         fire_threshold: EV cut for firing decisions; default 0.0 per validation of record.
 
     Returns:
@@ -107,29 +122,36 @@ def load_primary_head(name: str, fire_threshold: float = FIRE_THRESHOLD_DEFAULT)
     """
     if name in _CACHE:
         return _CACHE[name]
-    if name not in _HEAD_ARTIFACTS:
-        raise KeyError(f"unknown primary head '{name}'; known: {sorted(_HEAD_ARTIFACTS)}")
-    spec = dict(_HEAD_ARTIFACTS[name])
-    path: Path = spec.pop("artifact_path")
+    aliases = {"momentum_long_s1": "mega_cap_tech.momentum", "reversion_buy_s1.5": "mega_cap_tech.reversion"}
+    key = aliases.get(name, name)
+    heads = list_primary_heads()
+    if key not in heads:
+        raise KeyError(f"unknown primary head '{name}'; known: {sorted(heads)}")
+    spec = dict(heads[key])
+    sector: str = spec.pop("sector")
+    path: Path = MODELS_DIR / spec.pop("artifact")
     if not path.exists():
         raise FileNotFoundError(
-            f"{name}: artifact missing at {path}. Rebuild via the sigma-sweep notebook fits "
-            "(notebooks/sigma_cfg_mom1_rev2p5.ipynb) — these heads are frozen TRAIN-era models."
+            f"{name}: artifact missing at {path}. Retrain via scripts/train_sector_head.py "
+            "(see the ticker-intake skill) or restore from version control."
         )
     with open(path, "rb") as f:
         art = pickle.load(f)
+    track_meta = spec  # remaining registry fields (spec/feature_set/head/fire_rule/...)
     head = PrimaryHead(
-        name=name,
+        name=key,
+        sector=sector,
         artifact_path=path,
         fire_threshold=fire_threshold,
+        track=str(track_meta.get("track", key.split(".")[-1])),
+        threshold_sigma=float((track_meta.get("spec") or {}).get("threshold_sigma", float("nan"))),
         _feature_cols=tuple(str(c) for c in art["feature_cols"]),
         _med=np.asarray(art["_med_"], dtype=np.float64),
         _mu=np.asarray(art["_mu_"], dtype=np.float64),
         _sd=np.asarray(art["_sd_"], dtype=np.float64),
         _model=art["_backend_obj"],
-        **spec,
     )
-    _CACHE[name] = head
+    _CACHE[key] = head
     return head
 
 

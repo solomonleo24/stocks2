@@ -6,16 +6,21 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.signals.primary_heads import (FIRE_THRESHOLD_DEFAULT, _HEAD_ARTIFACTS,
-                                       load_primary_head)
+from src.signals.primary_heads import (FIRE_THRESHOLD_DEFAULT, MODELS_DIR,
+                                       list_primary_heads, load_primary_head)
+
+_HEADS = list_primary_heads()
+_HEAD_KEYS = sorted(_HEADS)
+_ARTIFACTS_PRESENT = bool(_HEAD_KEYS) and all(
+    (MODELS_DIR / meta.get("artifact", "")).exists() for meta in _HEADS.values())
 
 pytestmark = pytest.mark.skipif(
-    not all(p["artifact_path"].exists() for p in _HEAD_ARTIFACTS.values()),
-    reason="primary head artifacts absent from data/models/",
+    not _ARTIFACTS_PRESENT,
+    reason="primary head registry/artifacts absent under src/signals/models/",
 )
 
 
-@pytest.mark.parametrize("name", sorted(_HEAD_ARTIFACTS))
+@pytest.mark.parametrize("name", _HEAD_KEYS)
 def test_load_and_cache(name):
     h1 = load_primary_head(name)
     h2 = load_primary_head(name)
@@ -24,7 +29,7 @@ def test_load_and_cache(name):
     assert len(h1.feature_cols) > 0
 
 
-@pytest.mark.parametrize("name", sorted(_HEAD_ARTIFACTS))
+@pytest.mark.parametrize("name", _HEAD_KEYS)
 def test_predict_matches_saved_framing(name):
     """Predictions must be finite and identical to a manual standardise+predict on the same rows."""
     head = load_primary_head(name)
@@ -39,13 +44,20 @@ def test_predict_matches_saved_framing(name):
 
 
 def test_missing_column_raises():
-    head = load_primary_head("momentum_long_s1")
+    head = load_primary_head("mega_cap_tech.momentum")
     with pytest.raises(KeyError, match="feature columns absent"):
         head.predict_ev(pd.DataFrame({"nope": [1.0]}))
 
 
+def test_legacy_alias_still_resolves():
+    assert load_primary_head("momentum_long_s1") is load_primary_head("mega_cap_tech.momentum")
+    assert load_primary_head("reversion_buy_s1.5") is load_primary_head("mega_cap_tech.reversion")
+    h = load_primary_head("mega_cap_tech.reversion")
+    assert h.sector == "mega_cap_tech" and h.track == "reversion"
+
+
 def test_nan_median_imputation_matches_train_fit():
-    head = load_primary_head("reversion_buy_s1.5")
+    head = load_primary_head("mega_cap_tech.reversion")
     rng = np.random.default_rng(3)
     X = pd.DataFrame(rng.normal(size=(8, len(head.feature_cols))), columns=list(head.feature_cols))
     X.iloc[0, 0] = np.nan                                        # force one NaN path
