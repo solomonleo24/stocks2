@@ -27,12 +27,25 @@ over NVDA/AMD/AMZN/META/AAPL/MSFT/GOOGL via the options sandbox engine
 * One fresh strategy instance + window-scoped signal map per ticker × fold (no cross-fold state).
 * Signals scored offline from frozen TRAIN-era artifacts only (`_med_/_mu_/_sd_/model`) — no refitting.
 
-Results (77 valid ticker-quarter accounts; final Q4-26 fold skipped, boundary pricing):
+### Chained mode (DEFAULT — one continuous $100k account per ticker, full ≥2024 span)
 
-| Config | Mean ret pp/acct | Sharpe mean/acct | Pooled-$ Sharpe | Max DD | vs buyhold control (+6.6pp / 0.70) |
-|---|---:|---:|---:|---:|---|
-| mom_gbdt pred>0 | +8.04 | 0.90 | 5.2 | −1.6% | +1.4pp excess return |
-| rev_gbdt pred>0 | +6.03 | 0.75 | 4.0 | −1.5% | ≈ beta (below control) |
+`--mode chained`: heads are frozen TRAIN-era artifacts so a single full-window replay carries no refit leakage.
+
+| Head | Mean ret % (3y) | Sharpe mean/acct | Median ret % | Accounts positive |
+|---|---:|---:|---:|---:|
+| **CONTROL buy-and-hold** | **+119.5** | **0.82** | — | 7/7 |
+| mom_gbdt pred>0 | +105.7 | 0.78 | +94.3 | 7/7 |
+| rev_gbdt pred>0 | +105.1 | 0.78 | +96.1 | 7/7 |
+
+Per-ticker (mom_gbdt): NVDA +154%/0.85 · AMD +210%/0.91 · AMZN +77%/0.75 · META +94%/0.76 · AAPL +84%/0.89 · MSFT +20%/0.36 · GOOGL +100%/0.89.
+Honest read: in this era the signal sleeves trail plain beta on BOTH return and Sharpe — inverse-vol sizing holds less exposure than buyhold. The heads' value proposition remains *selection within stretched entries* (win rate / EV per trade), not beating a bull-market hold.
+
+### Fold mode (`--mode folds`, legacy; independent $100k accounts per ticker-quarter, 77 valid)
+
+| Config | Mean ret pp/acct/qtr | Sharpe mean/acct | Max DD | vs buyhold control (+6.6pp / 0.70) |
+|---|---:|---:|---:|---|
+| mom_gbdt pred>0 | +8.04 | 0.90 | −1.6% | +1.4pp excess return |
+| rev_gbdt pred>0 | +6.03 | 0.75 | −1.5% | ≈ beta (below control) |
 
 **Honest caveats carried into any sizing decision:** single era (2024–26 AI bull),
 7-ticker sample; pooled-dollar Sharpe benefits from cross-account diversification and is not a
@@ -45,3 +58,4 @@ promotion rests on OOF IC and bucket spread, not walk-forward alpha. Multi-era r
 2. **`MarketData.load_or_download` OVERWRITES cache** when the requested window isn't covered — never call it with fold-scoped end dates or history gets truncated. The driver loads each ticker once at full range (`MARKET_CACHE`) and slices point-in-time views per fold.
 3. The engine force-liquidates at `market.trading_days[-1]`; sharing an unbounded MarketData pushes that past available quotes → NaN equity rows. Per-fold slicing fixes it.
 4. Buying-power cap: `size_mult_pos > 1` starves later signals unless `base_fraction < 1`; runs stay fully collateralized by default (documented on `EvSignalStrategy`).
+5. **yfinance cache contains the in-progress TODAY bar with `Close=NaN`** — any run whose window includes it fills/marks against a phantom quote and the whole equity curve goes NaN at liquidation. Driver now drops Close-NaN bars in `get_full_market` before building the MarketData view.

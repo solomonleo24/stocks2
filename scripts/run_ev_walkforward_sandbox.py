@@ -112,7 +112,14 @@ def get_full_market(ticker: str, data_end: dt_date):
     """ONE full-range load per ticker for the whole script lifetime — never re-download a shorter window
     (load_or_download OVERWRITES cache on uncovered requests; short fold ends would truncate history)."""
     if ticker not in MARKET_CACHE:
-        MARKET_CACHE[ticker] = MarketData.load(ticker, TRAIN_END - timedelta(days=800), data_end, warmup_years=3)
+        md = MarketData.load(ticker, TRAIN_END - timedelta(days=800), data_end, warmup_years=3)
+        # Drop the in-progress TODAY bar: yfinance rows carry OHLC with Close=NaN mid-session;
+        # the engine would otherwise mark/fill/liquidate against that phantom quote (NaN equity).
+        ok = md._ohlcv["Close"].notna().to_numpy()
+        md._ohlcv = md._ohlcv[ok]
+        from src.sandbox.core.calendar import trading_days as _td     # same helper the ctor builds dates with
+        md._dates = _td(md._ohlcv.index)
+        MARKET_CACHE[ticker] = md
     return MARKET_CACHE[ticker]
 
 
@@ -190,6 +197,10 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out-dir", default=str(ROOT / "data" / "sandbox_reports"))
     ap.add_argument("--tickers", nargs="*", help="restrict universe (debug)")
+    ap.add_argument("--mode", choices=["chained", "folds"], default="chained",
+                    help="chained: ONE continuous account per ticker over the whole >=2024 span "
+                         "(default; no refits needed — heads are frozen TRAIN-era artifacts). "
+                         "folds: legacy independent per-quarter $100k accounts.")
     args = ap.parse_args(argv)
 
     t0 = time.time()
@@ -200,7 +211,9 @@ def main(argv=None) -> int:
         data_ends.append(pd.Timestamp(df.index.max()).date())
     DATA_END = min(data_ends)
     folds = quarter_folds(DATA_END)
-    print(f"[window] common end {DATA_END}; {len(folds)} expanding-quarter folds from {TRAIN_END}")
+    spans = [(TRAIN_END, DATA_END)] if args.mode == "chained" else folds
+    label = "one chained account per ticker" if args.mode == "chained" else f"{len(folds)} quarterly fold-accounts"
+    print(f"[window] common end {DATA_END} | mode={args.mode}: {label}")
 
     out_dir = Path(args.out_dir); out_dir.mkdir(parents=True, exist_ok=True)
     results: dict[str, Any] = {}
@@ -209,7 +222,7 @@ def main(argv=None) -> int:
     from src.sandbox.strategies.buy_hold import BuyHoldStrategy
     bh_runs = []
     for tk in tickers:
-        for lo, hi in folds:
+        for lo, hi in spans:
             try:
                 mkt = slice_market(get_full_market(tk, DATA_END), lo, hi)
                 cfg = SandboxConfig(symbol=tk, start=lo, end=hi, initial_cash=100_000.0,
@@ -233,9 +246,11 @@ def main(argv=None) -> int:
             fired = [(d, v) for d, v in pairs_all if v > tau_pct / 100 and pd.Timestamp(d).date() >= TRAIN_END]
             agg_runs = []
             per_fold_counts: list[int] = []
-            # Per-ticker × per-fold loop with FRESH strategy instances + window-scoped maps:
+            head_spans = [(TRAIN_END, DATA_END)] if args.mode == "chained" else folds
+            # Chained mode: ONE map (all fired dates) + ONE instance per ticker across the full span.
+            # Fold mode: fresh instance + window-scoped map per quarter (legacy comparison path).
             for tk in tickers:
-                for lo, hi in folds:
+                for lo, hi in head_spans:
                     sig_map = [[d, v] for d, v in fired if lo <= pd.Timestamp(d).date() < hi]
                     if not sig_map:
                         continue
