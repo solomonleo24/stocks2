@@ -125,17 +125,32 @@ def get_fundamental_as_of(
         return dict(row) if row else None
 
 
-# Columns surfaced by get_filings_as_of when quarterly rows are included.
-# Annual rows fill the shared subset; quarter-only columns (ytd/q basis,
-# text) stay None on annual rows. TTM feature code should UNION both tables
-# via this function rather than reading ``fundamentals`` alone.
+# Columns surfaced by get_filings_as_of when quarterly rows are included —
+# ONE contract shared by BOTH filing types so callers never care whether a
+# value came from a 10-K or the fresher 10-Q. Quarter-only columns (q/ytd
+# basis twins, text blobs) stay off the union surface; read them via direct
+# query_quarterly when needed.
+# operating_leases_* are deliberately OFF the shared contract: GAAP tags them
+# inconsistently across filers (many bundle into 'other liabilities'), so a
+# half-populated column would mislead debt-to-equity comparability. Funded debt
+# legs only, same spirit as the annual ``total_debt``.
+PIT_RAW_COLUMNS = (
+    "gross_profit", "cost_of_revenue", "inventories",
+    "accounts_receivable_net", "current_assets", "current_liabilities",
+    "long_term_debt", "short_term_debt",
+    "finance_leases_current", "finance_leases_noncurrent",
+    "common_shares_outstanding", "capital_expenditures",
+)
+PIT_DERIVED_COLUMNS = (
+    "operating_margin", "net_margin", "roa", "roe",
+    "debt_to_equity", "current_ratio", "asset_turnover", "fcf_margin",
+)
 PIT_UNION_COLUMNS = (
     "ticker", "form", "filing_date", "period_end_date", "revenue",
     "net_income", "operating_income", "free_cash_flow", "eps_diluted",
     "total_assets", "cash_and_equivalents", "stockholders_equity",
     "fiscal_year", "quarter_label",
-)
-
+) + PIT_RAW_COLUMNS + PIT_DERIVED_COLUMNS
 
 def get_filings_as_of(
     ticker: str,
@@ -178,13 +193,31 @@ def get_filings_as_of(
     if not path.exists():
         return []
 
-    # Annual rows have no fiscal_year/quarter_label columns in their native
-    # sense; expose them as NULL so both halves share one column contract.
-    annual_sql = """
-        SELECT ticker, '10-K' AS form, filing_date, period_end_date, revenue,
-               net_income, operating_income, free_cash_flow, eps_diluted,
-               total_assets, cash_and_equivalents, stockholders_equity,
-               CAST(NULL AS TEXT) AS fiscal_year, CAST(NULL AS TEXT) AS quarter_label
+    # Both halves emit EXACTLY PIT_UNION_COLUMNS so callers get one contract
+    # regardless of filing type. Quarterly rows carry every column natively;
+    # annual rows serve what ``fundamentals`` actually stores and NULL the rest
+    # (ratios are recomputed from raw values at read time — see below).
+    with sqlite3.connect(str(path)) as conn_probe:
+        ann_schema = {r[1] for r in conn_probe.execute("PRAGMA table_info(fundamentals)")}
+
+    annual_select: list[str] = [
+        "ticker", "'10-K' AS form", "filing_date", "period_end_date", "revenue",
+        "net_income", "operating_income", "free_cash_flow", "eps_diluted",
+        "total_assets", "cash_and_equivalents", "stockholders_equity",
+        "shares_outstanding AS common_shares_outstanding",
+        "CAST(NULL AS TEXT) AS fiscal_year", "CAST(NULL AS TEXT) AS quarter_label",
+    ]
+    for col in PIT_RAW_COLUMNS:
+        if col in ann_schema:
+            annual_select.append(col)
+        else:
+            annual_select.append(f"CAST(NULL AS REAL) AS {col}")
+    for col in PIT_DERIVED_COLUMNS:
+        # Served through only when the annual table has it; otherwise recomputed
+        # post-query from raw columns (_normalize_union_row fills the gaps).
+        annual_select.append(col if col in ann_schema else f"CAST(NULL AS REAL) AS {col}")
+    annual_sql = f"""
+        SELECT {', '.join(annual_select)}
         FROM fundamentals
         WHERE ticker = ? AND filing_date IS NOT NULL AND filing_date != ''
           AND filing_date <= ?
@@ -208,8 +241,59 @@ def get_filings_as_of(
                 # Table not created yet (older DB without migration run).
                 pass
 
-    rows.sort(key=lambda r: (r.get("filing_date") or "", r.get("period_end_date") or ""), reverse=True)
-    return rows[:limit]
+    # Post-union normalization: one key set per row, derived ratios recomputed
+    # from the served raw values when a source row lacks them (annual rows
+    # predate ratio storage; fresh 10-Qs store theirs at write time).
+    normalized = [_normalize_union_row(r) for r in rows]
+    normalized.sort(key=lambda r: (r.get("filing_date") or "", r.get("period_end_date") or ""),
+                    reverse=True)
+    return normalized[:limit]
+
+
+def _safe_ratio(num, den):
+    """Safe divide returning None on missing inputs / zero denominator."""
+    if num is None or den is None or float(den) == 0.0:
+        return None
+    try:
+        return float(num) / float(den)
+    except (TypeError, ValueError):
+        return None
+
+
+def _total_debt_from(row: dict):
+    """Total debt across whichever funded-debt legs the row carries."""
+    parts = [row.get(c) for c in ("short_term_debt", "long_term_debt",
+                                  "finance_leases_current", "finance_leases_noncurrent")]
+    present = [float(p) for p in parts if p is not None]
+    return sum(present) if present else None
+
+
+def _normalize_union_row(row: dict) -> dict:
+    """Guarantee every PIT_UNION_COLUMNS key exists and fill derivable ratios.
+
+    Annual rows stored before ratio columns existed come back with NULLs there;
+    recompute from raw values instead of leaving models without a number.
+    """
+    out = {c: row.get(c) for c in PIT_UNION_COLUMNS}
+    rev = out.get("revenue")
+    if out.get("operating_margin") is None:
+        out["operating_margin"] = _safe_ratio(out.get("operating_income"), rev)
+    if out.get("net_margin") is None:
+        out["net_margin"] = _safe_ratio(out.get("net_income"), rev)
+    if out.get("roa") is None:
+        out["roa"] = _safe_ratio(out.get("net_income"), out.get("total_assets"))
+    if out.get("roe") is None:
+        out["roe"] = _safe_ratio(out.get("net_income"), out.get("stockholders_equity"))
+    if out.get("debt_to_equity") is None:
+        out["debt_to_equity"] = _safe_ratio(_total_debt_from(out), out.get("stockholders_equity"))
+    if out.get("current_ratio") is None and row.get("current_liabilities") is not None \
+            and row.get("current_assets") is not None:
+        out["current_ratio"] = _safe_ratio(row.get("current_assets"), row.get("current_liabilities"))
+    if out.get("asset_turnover") is None:
+        out["asset_turnover"] = _safe_ratio(rev, out.get("total_assets"))
+    if out.get("fcf_margin") is None:
+        out["fcf_margin"] = _safe_ratio(out.get("free_cash_flow"), rev)
+    return out
 
 
 def count_cached_filings(ticker: str, db_path: Optional[str] = None) -> int:

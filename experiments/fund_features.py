@@ -50,10 +50,61 @@ FEATURES_CACHE = CACHE_DIR / "fund_features.pkl"
 PEER_WINDOW_DAYS = 60         # how far BACK a sibling row may sit (never forward)
 MIN_PEER_COUNT = 3            # below this many sibling values -> peer z stays NaN
 
-# Columns pulled from the DB union view (must match pit.PIT_UNION_COLUMNS contract)
-_UNION_COLS = ("form", "filing_date", "period_end_date", "revenue", "net_income",
-               "operating_income", "free_cash_flow", "eps_diluted", "total_assets",
-               "cash_and_equivalents", "stockholders_equity", "fiscal_year", "quarter_label")
+# Columns pulled from the DB union view. Must stay a SUBSET of
+# src.fundamentals.pit.PIT_UNION_COLUMNS — that shared contract is what lets
+# feature code read common rows (margins, debt, shares) from whichever filing
+# type is fresher for the signal date (see _pick_common below).
+from src.fundamentals.pit import PIT_UNION_COLUMNS as _PIT_CONTRACT  # noqa: E402
+
+_UNION_COLS = tuple(c for c in (
+    "form", "filing_date", "period_end_date", "revenue", "net_income",
+    "operating_income", "free_cash_flow", "eps_diluted", "total_assets",
+    "cash_and_equivalents", "stockholders_equity", "fiscal_year", "quarter_label",
+    # Shared raw rows + derived ratios (10-K/10-Q parity alignment):
+    "gross_profit", "cost_of_revenue", "inventories", "accounts_receivable_net",
+    "current_liabilities", "long_term_debt", "short_term_debt",
+    "common_shares_outstanding", "capital_expenditures",
+    "operating_margin", "net_margin", "roa", "roe",
+    "debt_to_equity", "current_ratio", "asset_turnover", "fcf_margin",
+) if c in _PIT_CONTRACT)
+assert not (set(_UNION_COLS) - set(_PIT_CONTRACT)), \
+    f"fund_features union cols drifted from pit contract: {set(_UNION_COLS) - set(_PIT_CONTRACT)}"
+
+
+def _pick_common(annual_rows: list[dict], quarterly_rows: list[dict]) -> dict:
+    """One merged row of COMMON fields, freshest filing type winning per field.
+
+    Both 10-K and 10-Q rows expose the SAME shared column set (raw values +
+    derived ratios); whichever side last filed a usable value for each field is
+    what models should see. Ties broken toward the quarterly row only when its
+    filing_date strictly exceeds the annual one (never on equal dates — an
+    amended 10-K supersedes same-day noise).
+
+    Args:
+        annual_rows: Newest-first 10-K dicts (pit-visible slice).
+        quarterly_rows: Newest-first 10-Q dicts (pit-visible slice).
+
+    Returns:
+        Merged dict keyed by _UNION_COLS; missing values stay None.
+    """
+    ann = annual_rows[0] if annual_rows else {}
+    qtr = quarterly_rows[0] if quarterly_rows else {}
+    ann_filed = str(ann.get("filing_date") or "")
+    qtr_filed = str(qtr.get("filing_date") or "")
+    out: dict = {}
+    for col in _UNION_COLS:
+        if col in ("form",):
+            continue
+        av, qv = ann.get(col), qtr.get(col)
+        # Freshest-wins per field; equal dates prefer the ANNUAL basis (full-year
+        # figures are more complete than a stub quarter) unless only the q has it.
+        if qv is not None and (av is None or qtr_filed > ann_filed):
+            out[col] = qv
+        elif av is not None:
+            out[col] = av
+        else:
+            out[col] = qv  # both None — keep key presence stable
+    return out
 
 
 # ────────────────────────────────────────────────────────────── PIT filing store
@@ -63,8 +114,14 @@ def _naive_index(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
     return index.tz_convert(None) if getattr(index, "tz", None) is not None else index
 
 
+
+
 def _load_ticker_filings(ticker: str, db_path: Optional[str] = None) -> tuple[list[dict], list[dict]]:
     """Return (annual_rows, quarterly_rows), each sorted by filing_date ASC then period DESC.
+
+    Both row sets carry the SAME pit.PIT_UNION_COLUMNS key set (missing values
+    are None), which is what lets feature code pull a common metric from
+    whichever filing type last filed it (_pick_common freshest-wins).
 
     Args:
         ticker: Stock ticker symbol.
@@ -74,21 +131,32 @@ def _load_ticker_filings(ticker: str, db_path: Optional[str] = None) -> tuple[li
         Tuple of row-dict lists; either may be empty.
     """
     path = str(db_path or ROOT / "data" / "stocks.db")
-    ann_cols = ("'10-K' AS form", "filing_date", "period_end_date", "revenue", "net_income",
-                "operating_income", "free_cash_flow", "eps_diluted", "total_assets",
-                "cash_and_equivalents", "stockholders_equity",
-                "CAST(NULL AS TEXT)", "CAST(NULL AS TEXT)")
     with sqlite3.connect(path) as conn:
         conn.row_factory = sqlite3.Row
+        ann_schema = {r[1] for r in conn.execute("PRAGMA table_info(fundamentals)")}
+        sel_cols = [c if c != "form" else "'10-K' AS form" for c in _UNION_COLS]
+        annual_sel = []
+        for c, base in zip(_UNION_COLS, sel_cols):
+            if c == "form":
+                annual_sel.append(base)
+            elif c in ann_schema:
+                annual_sel.append("shares_outstanding AS common_shares_outstanding"
+                                  if c == "common_shares_outstanding" else c)
+            elif c in ("fiscal_year", "quarter_label"):
+                annual_sel.append(f"CAST(NULL AS TEXT) AS {c}")
+            else:
+                annual_sel.append(f"CAST(NULL AS REAL) AS {c}")
         annual = [dict(r) for r in conn.execute(f"""
-            SELECT {', '.join(ann_cols)} FROM fundamentals
+            SELECT {', '.join(annual_sel)} FROM fundamentals
             WHERE ticker=? AND filing_date IS NOT NULL AND filing_date != ''""", (ticker.upper(),))]
         try:
-            quarterly = [dict(r) for r in conn.execute("""
-                SELECT COALESCE(form, '10-Q') AS form, filing_date, period_end_date, revenue,
-                       net_income, operating_income, free_cash_flow, eps_diluted, total_assets,
-                       cash_and_equivalents, stockholders_equity, fiscal_year, quarter_label
-                FROM quarterly_fundamentals
+            q_cols = ", ".join(
+                c if c not in ("form", "common_shares_outstanding")
+                else ("COALESCE(form, '10-Q') AS form" if c == "form"
+                      else "shares_outstanding AS common_shares_outstanding")
+                for c in _UNION_COLS)
+            quarterly = [dict(r) for r in conn.execute(f"""
+                SELECT {q_cols} FROM quarterly_fundamentals
                 WHERE ticker=? AND filing_date IS NOT NULL AND filing_date != ''""", (ticker.upper(),))]
         except sqlite3.OperationalError:
             quarterly = []

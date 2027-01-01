@@ -24,6 +24,127 @@ logger = logging.getLogger(__name__)
 
 DB_NAME = "stocks.db"
 
+#: Column order for quarterly_fundamentals INSERTs (kept beside upsert_quarterly).
+QUARTERLY_COLUMNS = [
+    "ticker", "company_name", "cik", "accession_no", "form",
+    "filing_date", "period_end_date", "fiscal_year", "quarter_label",
+    "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
+    "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
+    "total_assets", "cash_and_equivalents", "stockholders_equity",
+    "current_assets", "current_liabilities", "long_term_debt",
+    "short_term_debt", "operating_cash_flow", "capital_expenditures",
+    "free_cash_flow", "management_discussion_text", "risk_update_text",
+    "raw_filing_url",
+    # 10-K parity additions (shared raw rows + derived ratios; see 2027-01 alignment):
+    "gross_profit", "cost_of_revenue", "inventories", "accounts_receivable_net",
+    "operating_leases_noncurrent", "finance_leases_current",
+    "finance_leases_noncurrent", "common_shares_outstanding",
+    "operating_margin", "net_margin", "roa", "roe",
+    "debt_to_equity", "current_ratio", "asset_turnover", "fcf_margin",
+]
+
+#: Migration: shared raw rows the ANNUAL table lacked until the 2027-01
+#: alignment (10-K parity with quarterly_fundamentals). Same additive ALTERs.
+_ANNUAL_ADDED_COLUMNS = {
+    "gross_profit": "REAL",
+    "cost_of_revenue": "REAL",
+    "inventories": "REAL",
+    "accounts_receivable_net": "REAL",
+    "current_assets": "REAL",
+    "current_liabilities": "REAL",
+    "short_term_debt": "REAL",
+    "long_term_debt": "REAL",
+    "operating_leases_noncurrent": "REAL",
+    "finance_leases_current": "REAL",
+    "finance_leases_noncurrent": "REAL",
+}
+
+#: Migration: quarterly columns added after the table first shipped. Applied on
+#: every FundamentalsStorage init so old databases self-heal without a script.
+_QUARTERLY_ADDED_COLUMNS = {
+    "gross_profit": "REAL",
+    "cost_of_revenue": "REAL",
+    "inventories": "REAL",
+    "accounts_receivable_net": "REAL",
+    "operating_leases_noncurrent": "REAL",
+    "finance_leases_current": "REAL",
+    "finance_leases_noncurrent": "REAL",
+    "common_shares_outstanding": "REAL",
+    "operating_margin": "REAL",
+    "net_margin": "REAL",
+    "roa": "REAL",
+    "roe": "REAL",
+    "debt_to_equity": "REAL",
+    "current_ratio": "REAL",
+    "asset_turnover": "REAL",
+    "fcf_margin": "REAL",
+}
+
+
+def _ratio(num, den):
+    """Safe divide returning None for missing/zero denominators."""
+    if num is None or den in (None, 0):
+        return None
+    try:
+        return float(num) / float(den)
+    except (TypeError, ValueError):
+        return None
+
+
+def _fill_derived_ratios(row: dict) -> dict:
+    """Derive ratio columns from THIS row's raw values before storage.
+
+    Annual ``fundamentals`` stores the same ratios; deriving them at write time
+    keeps both tables' shared contract complete so pit.get_filings_as_of can serve
+    either filing type without post-hoc computation. Mutates and returns ``row``;
+    existing non-None keys are left untouched (explicit callers win).
+    """
+    rev = row.get("revenue")
+    # YTD-basis revenue when only a quarter column exists would distort margins;
+    # prefer whichever basis matches operating_income/net_income actually stored.
+    oi_rev = rev if row.get("operating_income_ytd") is None else rev
+    rows_map = {
+        "operating_margin": (_safe(row.get("operating_income")), _safe(oi_rev)),
+        "net_margin": (_safe(row.get("net_income")), _safe(rev)),
+        "roa": (_safe(row.get("net_income")), _safe(row.get("total_assets"))),
+        "roe": (_safe(row.get("net_income")), _safe(row.get("stockholders_equity"))),
+        "debt_to_equity": (_safe(_sum_debt(row)), _safe(row.get("stockholders_equity"))),
+        "current_ratio": (_safe(row.get("current_assets")), _safe(row.get("current_liabilities"))),
+        "asset_turnover": (_safe(rev), _safe(row.get("total_assets"))),
+        "fcf_margin": (_safe(row.get("free_cash_flow")), _safe(rev)),
+    }
+    for col, (num, den) in rows_map.items():
+        if row.get(col) is None:
+            row[col] = _ratio(num, den)
+    return row
+
+
+def _safe(v):
+    """Float-ify a value; None/NaN pass through as None."""
+    if v is None:
+        return None
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return None if f != f else f  # NaN -> None
+
+
+def _sum_debt(row: dict):
+    """Total debt = short-term + long-term (+ finance leases) components.
+
+    Returns None only when EVERY component is missing; a single present leg
+    yields that leg's value (partial coverage beats blank). Operating-lease
+    liabilities are deliberately excluded — most filers tag them separately
+    from borrowings and the annual path counts funded debt only.
+    """
+    parts = [_safe(row.get(c)) for c in ("short_term_debt", "long_term_debt",
+                                         "finance_leases_current", "finance_leases_noncurrent")]
+    present = [p for p in parts if p is not None]
+    if not present:
+        return None
+    return sum(present)
+
 
 class FundamentalsStorage:
     """Persist extracted fundamentals to SQLite.
@@ -35,6 +156,10 @@ class FundamentalsStorage:
     def __init__(self, sqlite_path: Optional[str] = None) -> None:
         self._sqlite_path = Path(sqlite_path) if sqlite_path else self._default_sqlite_path()
         self._init_sqlite()
+        # Self-heal legacy databases whose tables predate the shared-row
+        # alignment (CREATE TABLE IF NOT EXISTS never modifies existing DDL).
+        self._ensure_added_columns("fundamentals", _ANNUAL_ADDED_COLUMNS)
+        self._ensure_added_columns("quarterly_fundamentals", _QUARTERLY_ADDED_COLUMNS)
 
     @staticmethod
     def _default_sqlite_path() -> Path:
@@ -54,6 +179,19 @@ class FundamentalsStorage:
                     fiscal_year_end TEXT,
                     filing_date TEXT,
                     period_end_date TEXT,
+                    -- Shared raw rows (2027-01 10-K/10-Q parity alignment):
+                    gross_profit REAL,
+                    cost_of_revenue REAL,
+                    inventories REAL,
+                    accounts_receivable_net REAL,
+                    current_assets REAL,
+                    current_liabilities REAL,
+                    short_term_debt REAL,
+                    long_term_debt REAL,
+                    operating_leases_noncurrent REAL,
+                    finance_leases_current REAL,
+                    finance_leases_noncurrent REAL,
+                    shares_outstanding REAL,
                     revenue REAL,
                     net_income REAL,
                     operating_income REAL,
@@ -130,6 +268,25 @@ class FundamentalsStorage:
                     operating_cash_flow REAL,
                     capital_expenditures REAL,
                     free_cash_flow REAL,
+                    -- Shared raw rows (10-K parity; 2027-01 alignment so both filing
+                    -- types expose the same contract for pit.get_filings_as_of):
+                    gross_profit REAL,
+                    cost_of_revenue REAL,
+                    inventories REAL,
+                    accounts_receivable_net REAL,
+                    operating_leases_noncurrent REAL,
+                    finance_leases_current REAL,
+                    finance_leases_noncurrent REAL,
+                    common_shares_outstanding REAL,
+                    -- Derived ratios computed at write time from THIS row's values:
+                    operating_margin REAL,
+                    net_margin REAL,
+                    roa REAL,
+                    roe REAL,
+                    debt_to_equity REAL,
+                    current_ratio REAL,
+                    asset_turnover REAL,
+                    fcf_margin REAL,
                     management_discussion_text TEXT,
                     risk_update_text TEXT,
                     raw_filing_url TEXT,
@@ -233,8 +390,17 @@ class FundamentalsStorage:
             )
             return 0
 
+        self._ensure_added_columns("fundamentals", _ANNUAL_ADDED_COLUMNS)
+        ann_extra_cols = [
+            "gross_profit", "cost_of_revenue", "inventories",
+            "accounts_receivable_net", "current_assets", "current_liabilities",
+            "short_term_debt", "long_term_debt",
+            "operating_leases_noncurrent", "finance_leases_current",
+            "finance_leases_noncurrent",
+        ]
+        n_base = 32
         with sqlite3.connect(str(self._sqlite_path)) as conn:
-            cursor = conn.execute("""
+            cursor = conn.execute(f"""
                 INSERT INTO fundamentals (
                     ticker, company_name, cik, fiscal_year_end,
                     filing_date, period_end_date,
@@ -244,8 +410,9 @@ class FundamentalsStorage:
                     gross_margin, operating_margin, net_margin, roa, roe, roic,
                     current_ratio, quick_ratio, debt_to_equity, debt_to_assets,
                     asset_turnover, fcf_margin, fcf_conversion, capex_pct_revenue,
-                    business_description_text, risk_factors_text, management_discussion_text
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    business_description_text, risk_factors_text, management_discussion_text,
+                    {', '.join(ann_extra_cols)}
+                ) VALUES ({', '.join(['?'] * (n_base + len(ann_extra_cols)))})
                 ON CONFLICT(ticker, fiscal_year_end) DO UPDATE SET
                     company_name = excluded.company_name,
                     cik = excluded.cik,
@@ -278,6 +445,17 @@ class FundamentalsStorage:
                     business_description_text = excluded.business_description_text,
                     risk_factors_text = excluded.risk_factors_text,
                     management_discussion_text = excluded.management_discussion_text,
+                    gross_profit = excluded.gross_profit,
+                    cost_of_revenue = excluded.cost_of_revenue,
+                    inventories = excluded.inventories,
+                    accounts_receivable_net = excluded.accounts_receivable_net,
+                    current_assets = excluded.current_assets,
+                    current_liabilities = excluded.current_liabilities,
+                    short_term_debt = excluded.short_term_debt,
+                    long_term_debt = excluded.long_term_debt,
+                    operating_leases_noncurrent = excluded.operating_leases_noncurrent,
+                    finance_leases_current = excluded.finance_leases_current,
+                    finance_leases_noncurrent = excluded.finance_leases_noncurrent,
                     stored_at = CURRENT_TIMESTAMP
             """, (
                 f.ticker,
@@ -312,6 +490,18 @@ class FundamentalsStorage:
                 f.business_description_text,
                 f.risk_factors_text,
                 f.management_discussion_text,
+                # Shared raw rows (10-K parity additions, 2027-01):
+                fin.gross_profit,
+                fin.cost_of_revenue,
+                fin.inventory,
+                fin.accounts_receivable,
+                fin.current_assets,
+                fin.current_liabilities,
+                fin.short_term_debt,
+                fin.long_term_debt,
+                getattr(fin, "operating_lease_liability_noncurrent", None),
+                getattr(fin, "finance_lease_liability_current", None),
+                getattr(fin, "finance_lease_liability_noncurrent", None),
             ))
             conn.commit()
             return cursor.rowcount
@@ -401,17 +591,11 @@ class FundamentalsStorage:
             raise ValueError(
                 f"Cannot store quarterly row without ticker+period_end_date: {row.get('ticker')}"
             )
-        columns = [
-            "ticker", "company_name", "cik", "accession_no", "form",
-            "filing_date", "period_end_date", "fiscal_year", "quarter_label",
-            "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
-            "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
-            "total_assets", "cash_and_equivalents", "stockholders_equity",
-            "current_assets", "current_liabilities", "long_term_debt",
-            "short_term_debt", "operating_cash_flow", "capital_expenditures",
-            "free_cash_flow", "management_discussion_text", "risk_update_text",
-            "raw_filing_url",
-        ]
+        self._ensure_added_columns("quarterly_fundamentals", _QUARTERLY_ADDED_COLUMNS)
+        columns = list(QUARTERLY_COLUMNS)
+        row = dict(row)
+        _fill_derived_ratios(row)   # write-time derivation from THIS row (no lookahead)
+
         placeholders = ", ".join("?" for _ in columns)
         updates = ", ".join(f"{c} = excluded.{c}" for c in columns if c not in ("ticker", "period_end_date"))
         with sqlite3.connect(str(self._sqlite_path)) as conn:
@@ -424,6 +608,19 @@ class FundamentalsStorage:
             )
             conn.commit()
             return cursor.rowcount
+
+    def _ensure_added_columns(self, table: str, additions: dict[str, str]) -> None:
+        """Additively ALTER TABLE any missing parity columns.
+
+        CREATE TABLE IF NOT EXISTS never modifies an existing table, so old
+        databases need this migration step; it is idempotent and cheap.
+        """
+        with sqlite3.connect(str(self._sqlite_path)) as conn:
+            have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for col, sqltype in additions.items():
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {sqltype}")
+            conn.commit()
 
     def query_quarterly(
         self,
@@ -442,17 +639,9 @@ class FundamentalsStorage:
         Returns:
             List of dicts with the stored fields.
         """
+        _TEXT_COLS = {"management_discussion_text", "risk_update_text"}
         select = "*" if include_text else ", ".join(
-            c for c in (
-                "id", "ticker", "company_name", "cik", "accession_no", "form",
-                "filing_date", "period_end_date", "fiscal_year", "quarter_label",
-                "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
-                "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
-                "total_assets", "cash_and_equivalents", "stockholders_equity",
-                "current_assets", "current_liabilities", "long_term_debt",
-                "short_term_debt", "operating_cash_flow", "capital_expenditures",
-                "free_cash_flow", "raw_filing_url", "stored_at",
-            )
+            c for c in (["id"] + list(QUARTERLY_COLUMNS) + ["stored_at"]) if c not in _TEXT_COLS
         )
         conditions: list[str] = []
         params: list = []

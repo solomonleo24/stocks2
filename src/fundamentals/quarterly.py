@@ -77,6 +77,27 @@ _CONCEPTS: dict[str, list[str]] = {
         "PaymentsToAcquirePropertyPlantAndEquipment",
         "PaymentsToAcquireProductiveAssets",
     ],
+    # ── 10-K parity additions (shared raw rows; ratios derived at storage) ──
+    "gross_profit": ["GrossProfit"],
+    "cost_of_revenue": [
+        "CostOfRevenue",
+        "CostOfGoodsAndServicesSold",
+        "CostOfGoodsSold",
+    ],
+    "inventories": ["InventoryNet", "Inventories"],
+    "accounts_receivable_net": [
+        "AccountsReceivableNetCurrent",
+        "AccountsReceivableNet",
+    ],
+    "operating_leases_noncurrent": [
+        "OperatingLeaseLiabilityNoncurrent",
+        "OperatingLeaseLiabilityNoncurrentAndOtherLongTermLiabilities",
+    ],
+    "finance_leases_current": [
+        "FinanceLeaseLiabilityCurrent",
+        "FinanceLeaseLiabilityCurrentAndNoncurrent",
+    ],
+    "finance_leases_noncurrent": ["FinanceLeaseLiabilityNoncurrent"],
 }
 
 
@@ -253,9 +274,13 @@ def extract_quarter_row(tenq, ticker: str, company_name: str = "", cik: str = ""
         try:
             inc_df = fin.income_statement().to_dataframe()
             q_col, ytd_col, _ = parse_period_columns(list(inc_df.columns))
-            for metric in ("revenue", "operating_income", "net_income"):
+            # Storage keeps single-quarter values for these five; *_ytd twins
+            # exist only for the three that have dedicated DB columns.
+            for metric in ("revenue", "operating_income", "net_income",
+                           "gross_profit", "cost_of_revenue"):
                 row[metric] = _first_value(inc_df, _CONCEPTS[metric], q_col)
-                row[f"{metric}_ytd"] = _first_value(inc_df, _CONCEPTS[metric], ytd_col)
+                if metric in ("revenue", "operating_income", "net_income"):
+                    row[f"{metric}_ytd"] = _first_value(inc_df, _CONCEPTS[metric], ytd_col)
             row["eps_diluted"] = _first_value(inc_df, _CONCEPTS["eps_diluted"], q_col or ytd_col)
             row["shares_outstanding"] = _first_value(
                 inc_df, _CONCEPTS["shares_outstanding"], q_col or ytd_col
@@ -283,6 +308,12 @@ def extract_quarter_row(tenq, ticker: str, company_name: str = "", cik: str = ""
                 ("current_liabilities", ["LiabilitiesCurrent"]),
                 ("long_term_debt", _CONCEPTS["long_term_debt"]),
                 ("short_term_debt", _CONCEPTS["short_term_debt"]),
+                # 10-K parity raw rows (ratios derived at storage time):
+                ("inventories", _CONCEPTS["inventories"]),
+                ("accounts_receivable_net", _CONCEPTS["accounts_receivable_net"]),
+                ("operating_leases_noncurrent", _CONCEPTS["operating_leases_noncurrent"]),
+                ("finance_leases_current", _CONCEPTS["finance_leases_current"]),
+                ("finance_leases_noncurrent", _CONCEPTS["finance_leases_noncurrent"]),
             )}
             # Exact-match first for Assets/StockholdersEquity to avoid catching
             # their Abstract/Current siblings; _first_value already prefers exact.
@@ -312,15 +343,9 @@ def extract_quarter_row(tenq, ticker: str, company_name: str = "", cik: str = ""
 
     # Guarantee every storage column exists (None when not extractable) so
     # callers can trust row-key presence regardless of which parses succeeded.
-    for col in (
-        "revenue", "revenue_ytd", "operating_income", "operating_income_ytd",
-        "net_income", "net_income_ytd", "eps_diluted", "shares_outstanding",
-        "total_assets", "cash_and_equivalents", "stockholders_equity",
-        "current_assets", "current_liabilities", "long_term_debt",
-        "short_term_debt", "operating_cash_flow", "capital_expenditures",
-        "free_cash_flow", "management_discussion_text", "risk_update_text",
-        "raw_filing_url", "accession_no", "quarter_label",
-    ):
+    from src.ingest.db import QUARTERLY_COLUMNS
+
+    for col in QUARTERLY_COLUMNS:
         row.setdefault(col, None)
 
     # quarter_label from the XBRL income-statement column header ("Q3") when available
