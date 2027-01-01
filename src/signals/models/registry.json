@@ -1,0 +1,121 @@
+{
+ "_note": "Sector-scoped direct-EV regression heads. Each entry maps a sector to per-track trained artifacts under this directory. Train new entries with scripts/train_sector_head.py; never hand-edit _backend_obj pkl files.",
+ "sectors": {
+  "mega_cap_tech": {
+   "benchmark_etf": "SPY",
+   "universe": [
+    "AAPL",
+    "MSFT",
+    "GOOGL",
+    "AMZN",
+    "NVDA",
+    "META"
+   ],
+   "dataset_horizon": 40,
+   "dataset_lookback_bars": 50,
+   "train_split": "signal_date < 2024-01-01 (exit-purged)",
+   "tracks": {
+    "momentum": {
+     "spec": {
+      "name": "mom_long_s1",
+      "threshold_sigma": 1.0,
+      "side": "above",
+      "z_col": "z_20"
+     },
+     "feature_set": "pruned_56_contract",
+     "head": "ev_gbdt_huber",
+     "artifact": "mega_cap_tech_momentum_s1_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0391,
+     "walkforward_validation": ".agents/notes/primary_ev_heads_committed.md"
+    },
+    "reversion": {
+     "spec": {
+      "name": "rev_buy_s1p5",
+      "threshold_sigma": 1.5,
+      "side": "below",
+      "z_col": "z_20"
+     },
+     "feature_set": "full_build",
+     "head": "ev_gbdt_huber",
+     "artifact": "mega_cap_tech_reversion_s1p5_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "walkforward_validation": ".agents/notes/primary_ev_heads_committed.md"
+    }
+   }
+  },
+  "financials": {
+   "benchmark_etf": "XLF",
+   "universe": [
+    "JPM",
+    "BAC",
+    "WFC",
+    "GS",
+    "MS",
+    "C",
+    "BLK",
+    "SCHW",
+    "KKR",
+    "APO",
+    "BX",
+    "PGR",
+    "MET",
+    "PRU",
+    "AIG",
+    "ALL",
+    "HIG",
+    "CB",
+    "AFL",
+    "ICE",
+    "CME",
+    "NDAQ",
+    "MCO",
+    "SPGI",
+    "V",
+    "MA",
+    "USB",
+    "PNC",
+    "TFC",
+    "FITB",
+    "KEY",
+    "HBAN",
+    "MTB",
+    "RF",
+    "CFG",
+    "BRK-B"
+   ],
+   "tracks": {
+    "momentum": {
+     "spec": {
+      "name": "mom_long_s1",
+      "threshold_sigma": 1.0,
+      "side": "above",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "financials_momentum_s1_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0512,
+     "trained_utc": "2026-12-31T16:45:17.690319+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    },
+    "reversion": {
+     "spec": {
+      "name": "rev_buy_s1.5",
+      "threshold_sigma": 1.5,
+      "side": "below",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "financials_reversion_s1.5_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0778,
+     "trained_utc": "2026-12-31T16:45:18.431391+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    }
+   }
+  }
+ }
+}

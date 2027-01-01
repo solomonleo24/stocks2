@@ -107,7 +107,15 @@ def feature_frame(ohlcv: pd.DataFrame, market_close: pd.Series | None = None) ->
 
 
 def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
-    """Map arbitrary-cased column names to canonical OHLCV and sort ascending."""
+    """Map arbitrary-cased column names to canonical OHLCV and sort ascending.
+
+    Rows with any missing OHLC value are DROPPED before returning: yfinance
+    intermittently emits an incomplete-session placeholder bar (volume present,
+    Open/High/Low/Close all NaN) which is untradeable yet poisons every TA-Lib
+    rolling statistic downstream. Leading/trailing or interior gaps of this kind
+    never carry signal-day information, so removal keeps the feature/label
+    contract intact while letting same-day refreshes succeed.
+    """
     lower = {str(c).lower(): c for c in df.columns}
     renames = {}
     for want in ("open", "high", "low", "close", "volume"):
@@ -116,4 +124,5 @@ def _normalize_ohlcv(df: pd.DataFrame) -> pd.DataFrame:
         renames[lower[want]] = want.capitalize()
     out = df.rename(columns=renames)[["Open", "High", "Low", "Close", "Volume"]].copy()
     out.index = pd.DatetimeIndex(out.index)
+    out = out[out[["Open", "High", "Low", "Close"]].notna().all(axis=1)]
     return out.sort_index()

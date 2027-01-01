@@ -22,6 +22,8 @@ from src.sandbox.engine.harness import SandboxConfig, run_sandbox
 from src.sandbox.pricing.vol import RealizedVolModel, VixModel
 from src.sandbox.strategies.base import Strategy
 from src.sandbox.strategies.band_call_hedge import BandCallHedge
+from src.sandbox.strategies.dual_conviction import DualConvictionStrategy
+from src.sandbox.strategies.ev_signal import EvSignalStrategy
 from src.sandbox.strategies.buy_hold import BuyHoldStrategy
 from src.sandbox.strategies.drift_rev import DriftRevEngine
 from src.sandbox.strategies.ml_signal import MlSignalStrategy
@@ -35,6 +37,8 @@ STRATEGIES: dict[str, type[Strategy]] = {
     "drift": DriftRevEngine,
     "band_call_hedge": BandCallHedge,
     "ml_signal": MlSignalStrategy,
+    "ev_signal": EvSignalStrategy,
+    "dual_conviction": DualConvictionStrategy,
 }
 
 # Strategies whose regime regression needs 5y of pre-start bars.
