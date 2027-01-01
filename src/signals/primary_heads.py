@@ -7,10 +7,11 @@ Canonical artifact home is ``src/signals/models/*.pkl`` with the registry at
 Two heads are production-primary for stretched-entry signals; research-grade variants
 remain under ``data/models/ev_reg_*.pkl``:
 
-* ``mega_cap_tech.momentum`` — mega_cap_tech_momentum_s1_ev_gbdt_huber.pkl (PRUNED 56-col fit),
-                               z_20 > +1.0sigma setups, fires when predicted net trade EV > 0.
-* ``mega_cap_tech.reversion`` — mega_cap_tech_reversion_s1p5_ev_gbdt_huber.pkl (FULL-78 build),
-                               z_20 < -1.5sigma setups, same pred-EV > 0 rule.
+* ``tech.momentum`` — tech_momentum_s1_ev_gbdt_huber.pkl, z_20 > +1.0sigma setups,
+                       fires when predicted net trade EV > 0.
+* ``tech.reversion`` — tech_reversion_s1.5_ev_gbdt_huber.pkl, z_20 < -1.5sigma setups,
+                        same pred-EV > 0 rule.
+(mega_cap_tech heads dropped 2027-01-01 — superseded by the wider `tech` universe.)
 
 Validation of record (scripts/run_ev_walkforward_sandbox.py, data/sandbox_reports/):
 expanding quarterly folds from 2024-01-01 over NVDA/AMD/AMZN/META/AAPL/MSFT/GOOGL,
@@ -25,7 +26,7 @@ Usage::
 
     from src.signals.primary_heads import load_primary_head, score_frame
 
-    head = load_primary_head("momentum_long_s1")        # cached after first call
+    head = load_primary_head("tech.momentum")           # cached after first call
     pred_ev = score_frame(head, feature_df)             # pd.DataFrame aligned to head.feature_cols
 """
 
@@ -112,9 +113,8 @@ def load_primary_head(name: str, fire_threshold: float = FIRE_THRESHOLD_DEFAULT)
     """Load (and memoise) a committed primary head by ``"{sector}.{track}"`` key.
 
     Args:
-        name: Registry key, e.g. "mega_cap_tech.momentum" or "mega_cap_tech.reversion"
-              (see :func:`list_primary_heads`; legacy aliases momentum_long_s1 /
-              reversion_buy_s1.5 still resolve).
+        name: Registry key, e.g. "financials.momentum" or "tech.reversion"
+              (see :func:`list_primary_heads`).
         fire_threshold: EV cut for firing decisions; default 0.0 per validation of record.
 
     Returns:
@@ -122,7 +122,8 @@ def load_primary_head(name: str, fire_threshold: float = FIRE_THRESHOLD_DEFAULT)
     """
     if name in _CACHE:
         return _CACHE[name]
-    aliases = {"momentum_long_s1": "mega_cap_tech.momentum", "reversion_buy_s1.5": "mega_cap_tech.reversion"}
+    # Legacy aliases retired with mega_cap_tech (dropped 2027-01-01; superseded by `tech.*`).
+    aliases: dict[str, str] = {}
     key = aliases.get(name, name)
     heads = list_primary_heads()
     if key not in heads:

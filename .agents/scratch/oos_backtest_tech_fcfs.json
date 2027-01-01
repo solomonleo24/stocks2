@@ -1,0 +1,110 @@
+{
+  "sector": "tech",
+  "method": "FCFS slot farm; overflow entries skipped; idle slots = cash 0%",
+  "momentum": {
+    "head": "ev_ridge",
+    "fired_trade_stats": {
+      "n_trades": 189,
+      "win_rate_pct": 57.1,
+      "avg_net_ret_pct": 2.64,
+      "median_net_ret_pct": 5.049,
+      "std_net_ret_pct": 15.85,
+      "avg_win_pct": 13.72,
+      "avg_loss_pct": -12.14,
+      "worst_trade_pct": -39.68,
+      "best_trade_pct": 46.7,
+      "t_stat_per_trade": 2.29
+    },
+    "books_by_capacity": {
+      "20": {
+        "n_filled": 189,
+        "util_pct": 38.3,
+        "sharpe": 1.98,
+        "sortino": 3.34,
+        "cagr_pct": 4.73,
+        "mdd_pct": 9.14,
+        "total_ret_pct": 14.45
+      },
+      "15": {
+        "n_filled": 189,
+        "util_pct": 51.1,
+        "sharpe": 1.98,
+        "sortino": 3.34,
+        "cagr_pct": 6.34,
+        "mdd_pct": 11.99,
+        "total_ret_pct": 19.67
+      },
+      "10": {
+        "n_filled": 177,
+        "util_pct": 71.1,
+        "sharpe": 1.45,
+        "sortino": 2.27,
+        "cagr_pct": 6.1,
+        "mdd_pct": 17.99,
+        "total_ret_pct": 18.87
+      },
+      "5": {
+        "n_filled": 106,
+        "util_pct": 86.6,
+        "sharpe": 1.57,
+        "sortino": 2.05,
+        "cagr_pct": 9.78,
+        "mdd_pct": 30.26,
+        "total_ret_pct": 31.33
+      }
+    }
+  },
+  "reversion": {
+    "head": "ev_gbdt_huber",
+    "fired_trade_stats": {
+      "n_trades": 135,
+      "win_rate_pct": 65.9,
+      "avg_net_ret_pct": 3.409,
+      "median_net_ret_pct": 5.913,
+      "std_net_ret_pct": 13.36,
+      "avg_win_pct": 11.3,
+      "avg_loss_pct": -11.85,
+      "worst_trade_pct": -30.66,
+      "best_trade_pct": 39.99,
+      "t_stat_per_trade": 2.96
+    },
+    "books_by_capacity": {
+      "20": {
+        "n_filled": 135,
+        "util_pct": 26.3,
+        "sharpe": 3.59,
+        "sortino": 3.69,
+        "cagr_pct": 5.91,
+        "mdd_pct": 8.58,
+        "total_ret_pct": 18.55
+      },
+      "15": {
+        "n_filled": 135,
+        "util_pct": 35.0,
+        "sharpe": 3.59,
+        "sortino": 3.69,
+        "cagr_pct": 7.95,
+        "mdd_pct": 11.28,
+        "total_ret_pct": 25.44
+      },
+      "10": {
+        "n_filled": 132,
+        "util_pct": 51.2,
+        "sharpe": 3.86,
+        "sortino": 4.09,
+        "cagr_pct": 12.64,
+        "mdd_pct": 14.92,
+        "total_ret_pct": 42.28
+      },
+      "5": {
+        "n_filled": 89,
+        "util_pct": 68.9,
+        "sharpe": 4.97,
+        "sortino": 6.03,
+        "cagr_pct": 21.02,
+        "mdd_pct": 17.04,
+        "total_ret_pct": 75.97
+      }
+    }
+  }
+}
