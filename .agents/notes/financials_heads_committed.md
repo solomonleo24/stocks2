@@ -65,6 +65,38 @@ as the era-review evidence.
 6. Cross-sector leakage: zero overlap with mega_cap_tech universe ✓
 7. Loader check: `load_primary_head("financials.momentum"/"…reversion")` OK ✓
 
+## OOS backtest + math audit (added same day)
+
+`scripts/backtest_sector_oos.py` scores TEST rows (>= 2024-01-01) with the
+committed artifacts as-is; report JSON committed next to the models.
+Headline book Sharpes (full-capacity slot farm): momentum **4.38**,
+reversion **3.13**, vs XLF B&H 0.98. Trade-level t-stats: **5.32 / 3.93**.
+
+The 4+ Sharpe prompted a full math audit (`scripts/check_oos_math.py`):
+* Brute-force daily simulator reproduces `book_curve` exactly on real trades
+  and synthetic known-answer MC (diff = 0). Allocation arithmetic is correct;
+  idle-slot cash drag verified present (utilization 99.5% of days, so no
+  zero-inflation).
+* The high number is structural: per-trade SR only ~0.23 (+1.9% ± 8.4%/~40d),
+  compounded across ~21 near-uncorrelated concurrent positions (mean pairwise
+  trade-stream corr +0.01..+0.03 across 36 names). Conservative iid estimate
+  without overlap-diversification credit: Sharpe ~2.7.
+* FCFS capacity-floor table (max concurrent C slots):
+
+  | C | Momentum Sharpe | Reversion Sharpe |
+  |---|---|---|
+  | full (34/31) | 4.38 | 3.13 |
+  | 20 | 3.29 | 2.44 |
+  | 10 | 2.19 | 1.71 |
+  | 5 | 1.32 | 0.99 |
+
+**Planning-grade numbers to quote:** Sharpe ~2–3 momentum / ~1.7–2.4 reversion
+at realistic 10–20 position capacity; the 4.4/3.1 figures assume unlimited
+parallel capital and should be treated as upper bounds. Capacity-independent
+evidence remains the per-trade t-stats, win rates (62–63%) and avg net EV
+(+1.7–1.9%). Unmodeled frictions that could shave further: slippage beyond
+the `y_ret` cost model and fill concentration on gap days.
+
 ## Outstanding before sizing beyond research stakes
 
 - Walk-forward validation via `scripts/run_ev_walkforward_sandbox.py`
