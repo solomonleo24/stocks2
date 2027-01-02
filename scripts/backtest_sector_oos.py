@@ -40,6 +40,8 @@ sys.path.insert(0, str(ROOT))
 MODELS_DIR = ROOT / "src" / "signals" / "models"
 BUILD_CACHE = ROOT / "data" / "models" / "setup_datasets" / "sector_builds"
 TEST_START = pd.Timestamp("2024-01-01")
+MODELS_DIR_RUNTIME: Path = MODELS_DIR       # overridable via --models-dir (experiment artifacts)
+REGISTRY_PATH_RUNTIME: Path = MODELS_DIR / "registry.json"
 TRADING_DAYS = 252
 
 
@@ -55,7 +57,7 @@ def load_payload(sector: str, track: str, theta: float) -> dict:
 
 
 def load_artifact(registry_row: dict) -> tuple:
-    p = MODELS_DIR / registry_row["artifact"]
+    p = MODELS_DIR_RUNTIME / registry_row["artifact"]
     with open(p, "rb") as f:
         art = pickle.load(f)
     return art["_backend_obj"], (art["_med_"], art["_mu_"], art["_sd_"]), art["feature_cols"]
@@ -211,19 +213,33 @@ def backtest_track(sector: str, track: str, theta: float, registry_row: dict,
 
 
 def main(argv=None):
+    global TEST_START, MODELS_DIR_RUNTIME, REGISTRY_PATH_RUNTIME
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sector", default="financials")
     ap.add_argument("--tracks", nargs="+", choices=["momentum", "reversion"], default=["momentum", "reversion"])
     ap.add_argument("--out-json", default=None)
+    ap.add_argument("--test-start", default=str(TEST_START.date()),
+                    help="first TEST signal_date YYYY-MM-DD (default: protocol of record 2024-01-01); "
+                         "experiments scoring train<=2020 models pass 2020-01-01")
+    ap.add_argument("--models-dir", default=str(MODELS_DIR),
+                    help="directory holding the artifacts named in --registry-json rows")
+    ap.add_argument("--registry-json", default=str(REGISTRY_PATH_RUNTIME),
+                    help="registry file to read sector/universe/tracks from (defaults to committed registry)")
     args = ap.parse_args(argv)
 
-    registry = json.loads((MODELS_DIR / "registry.json").read_text())["sectors"][args.sector]
+    TEST_START = pd.Timestamp(args.test_start)
+    MODELS_DIR_RUNTIME = Path(args.models_dir)
+    REGISTRY_PATH_RUNTIME = Path(args.registry_json)
+    print(f"[cfg  ] test_start={TEST_START.date()} models_dir={MODELS_DIR_RUNTIME} registry={REGISTRY_PATH_RUNTIME}")
+
+    registry = json.loads(REGISTRY_PATH_RUNTIME.read_text())["sectors"][args.sector]
     from scripts.train_sector_head import benchmark_close
     bench = benchmark_close(registry["benchmark_etf"])
+    train_cut = str(TEST_START.date())
 
     summary = {"sector": args.sector, "benchmark_etf": registry["benchmark_etf"],
-               "train_cut": str(TEST_START.date()), "universe_n": len(registry["universe"]),
-               "note": "artifact loaded as-is; TRAIN<2024 exit-purged fit; TEST scored only. "
+               "train_cut": train_cut, "universe_n": len(registry["universe"]),
+               "note": f"artifact loaded as-is; trained with cut {train_cut}; TEST scored only. "
                        "Sharpe = daily book returns incl. cash drag on idle slots, rf=0, x√252.",
                "tracks": {}}
     for track in args.tracks:
@@ -243,7 +259,7 @@ def main(argv=None):
     print(f"\n[XLF B&H same window] sharpe={bh.get('sharpe_annualized')} cagr={bh.get('cagr_pct')}% mdd={bh.get('max_drawdown_pct')}%")
 
     out_p = Path(args.out_json) if args.out_json else (
-        MODELS_DIR / f"oos_backtest_{args.sector}_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.json")
+        MODELS_DIR_RUNTIME / f"oos_backtest_{args.sector}_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.json")
     out_p.write_text(json.dumps(summary, indent=1, default=str))
     print(f"[saved] {out_p}")
     return 0

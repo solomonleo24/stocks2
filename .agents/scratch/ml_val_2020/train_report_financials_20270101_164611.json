@@ -1,0 +1,51 @@
+{
+ "sector": "financials",
+ "benchmark_etf": "XLF",
+ "train_end": "2020-01-01",
+ "tracks": {
+  "momentum": {
+   "head": "ev_gbdt_huber",
+   "artifact": "financials_momentum_s1_ev_gbdt_huber.pkl",
+   "n_features": 78,
+   "spec_fingerprint": {
+    "name": "mom_long_s1",
+    "direction": 1,
+    "threshold": 1.0,
+    "lookback_days": 5,
+    "z_col": "z_20",
+    "side": "above",
+    "trigger_side": "up"
+   },
+   "oof_folds": 5,
+   "oof_ic_spearman": 0.0363,
+   "oof_ic_pearson": 0.1338,
+   "oof_sign_acc_pct": 60.1,
+   "test_corr": -0.15,
+   "n_pred_pos": 1283,
+   "win_pct_pred_pos": 60.6,
+   "realized_ev_pct_pred_pos": 1.66
+  },
+  "reversion": {
+   "head": "ev_gbdt_huber",
+   "artifact": "financials_reversion_s1.5_ev_gbdt_huber.pkl",
+   "n_features": 78,
+   "spec_fingerprint": {
+    "name": "rev_buy_s1.5",
+    "direction": 1,
+    "threshold": 1.5,
+    "lookback_days": 5,
+    "z_col": "z_20",
+    "side": "below",
+    "trigger_side": "up"
+   },
+   "oof_folds": 5,
+   "oof_ic_spearman": 0.0029,
+   "oof_ic_pearson": -0.041,
+   "oof_sign_acc_pct": 55.0,
+   "test_corr": 0.015,
+   "n_pred_pos": 834,
+   "win_pct_pred_pos": 62.9,
+   "realized_ev_pct_pred_pos": 2.05
+  }
+ }
+}

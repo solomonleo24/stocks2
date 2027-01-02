@@ -1,0 +1,133 @@
+{
+ "sectors": {
+  "financials": {
+   "benchmark_etf": "XLF",
+   "universe": [
+    "JPM",
+    "BAC",
+    "WFC",
+    "GS",
+    "MS",
+    "C",
+    "BLK",
+    "SCHW",
+    "KKR",
+    "APO",
+    "BX",
+    "PGR",
+    "MET",
+    "PRU",
+    "AIG",
+    "ALL",
+    "HIG",
+    "CB",
+    "AFL",
+    "ICE",
+    "CME",
+    "NDAQ",
+    "MCO",
+    "SPGI",
+    "V",
+    "MA",
+    "USB",
+    "PNC",
+    "TFC",
+    "FITB",
+    "KEY",
+    "HBAN",
+    "MTB",
+    "RF",
+    "CFG",
+    "BRK-B"
+   ],
+   "tracks": {
+    "momentum": {
+     "train_end": "2020-01-01",
+     "spec": {
+      "name": "mom_long_s1",
+      "threshold_sigma": 1.0,
+      "side": "above",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "financials_momentum_s1_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0363,
+     "trained_utc": "2027-01-01T21:46:10.570077+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    },
+    "reversion": {
+     "train_end": "2020-01-01",
+     "spec": {
+      "name": "rev_buy_s1.5",
+      "threshold_sigma": 1.5,
+      "side": "below",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "financials_reversion_s1.5_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0029,
+     "trained_utc": "2027-01-01T21:46:11.331285+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    }
+   }
+  },
+  "tech": {
+   "benchmark_etf": "XLK",
+   "universe": [
+    "AAPL",
+    "GOOGL",
+    "NVDA",
+    "MSFT",
+    "AMZN",
+    "AVGO",
+    "META",
+    "TSM",
+    "MU",
+    "AMD",
+    "ASML",
+    "CSCO",
+    "PLTR",
+    "PANW",
+    "IBM"
+   ],
+   "tracks": {
+    "momentum": {
+     "train_end": "2020-01-01",
+     "spec": {
+      "name": "mom_long_s1",
+      "threshold_sigma": 1.0,
+      "side": "above",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "tech_momentum_s1_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0166,
+     "trained_utc": "2027-01-01T21:46:42.629556+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    },
+    "reversion": {
+     "train_end": "2020-01-01",
+     "spec": {
+      "name": "rev_buy_s1.5",
+      "threshold_sigma": 1.5,
+      "side": "below",
+      "z_col": "z_20"
+     },
+     "feature_set": "78-col build",
+     "head": "ev_gbdt_huber",
+     "artifact": "tech_reversion_s1.5_ev_gbdt_huber.pkl",
+     "fire_rule": "predicted net EV > 0",
+     "oof_ic_spearman": 0.0825,
+     "trained_utc": "2027-01-01T21:46:43.224621+00:00",
+     "trainer": "scripts/train_sector_head.py"
+    }
+   }
+  }
+ }
+}

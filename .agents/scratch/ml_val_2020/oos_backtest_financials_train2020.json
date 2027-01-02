@@ -1,0 +1,275 @@
+{
+ "sector": "financials",
+ "benchmark_etf": "XLF",
+ "train_cut": "2020-01-01",
+ "universe_n": 36,
+ "note": "artifact loaded as-is; trained with cut 2020-01-01; TEST scored only. Sharpe = daily book returns incl. cash drag on idle slots, rf=0, x\u221a252.",
+ "tracks": {
+  "momentum": {
+   "track": "momentum",
+   "theta_sigma": 1.0,
+   "head": "ev_gbdt_huber",
+   "fire_rule": {
+    "fired_pct_of_candidates": 95.5,
+    "slots_used": 28,
+    "n_trades": 1283,
+    "win_rate_pct": 60.6,
+    "avg_net_ret_pct": 1.658,
+    "median_net_ret_pct": 3.394,
+    "std_net_ret_pct": 9.53,
+    "avg_win_pct": 8.07,
+    "avg_loss_pct": -8.19,
+    "worst_trade_pct": -38.12,
+    "best_trade_pct": 47.85,
+    "t_stat_per_trade": 6.23,
+    "sharpe_annualized": 2.619,
+    "sortino_annualized": 3.425,
+    "cagr_pct": 8.22,
+    "total_return_pct": 73.74,
+    "max_drawdown_pct": 24.7,
+    "best_day_pct": 0.68,
+    "worst_day_pct": -1.19,
+    "n_grid_days": 1757,
+    "window": "2020-01-02 -> 2026-12-29",
+    "avg_hold_calendar_days": 40,
+    "by_year": {
+     "2020": {
+      "n": 168,
+      "win_rate_pct": 60.1,
+      "avg_ret_pct": 2.07
+     },
+     "2021": {
+      "n": 218,
+      "win_rate_pct": 68.8,
+      "avg_ret_pct": 3.49
+     },
+     "2022": {
+      "n": 164,
+      "win_rate_pct": 37.8,
+      "avg_ret_pct": -2.6
+     },
+     "2023": {
+      "n": 184,
+      "win_rate_pct": 64.7,
+      "avg_ret_pct": 2.28
+     },
+     "2024": {
+      "n": 210,
+      "win_rate_pct": 71.0,
+      "avg_ret_pct": 3.13
+     },
+     "2025": {
+      "n": 189,
+      "win_rate_pct": 57.7,
+      "avg_ret_pct": 1.1
+     },
+     "2026": {
+      "n": 150,
+      "win_rate_pct": 58.0,
+      "avg_ret_pct": 1.07
+     }
+    }
+   },
+   "all_candidates": {
+    "fired_pct_of_candidates": 100.0,
+    "slots_used": 29,
+    "n_trades": 1343,
+    "win_rate_pct": 61.1,
+    "avg_net_ret_pct": 2.045,
+    "median_net_ret_pct": 3.65,
+    "std_net_ret_pct": 9.91,
+    "avg_win_pct": 8.49,
+    "avg_loss_pct": -8.1,
+    "worst_trade_pct": -38.12,
+    "best_trade_pct": 47.85,
+    "t_stat_per_trade": 7.56,
+    "sharpe_annualized": 3.26,
+    "sortino_annualized": 4.686,
+    "cagr_pct": 10.86,
+    "total_return_pct": 105.64,
+    "max_drawdown_pct": 23.9,
+    "best_day_pct": 0.69,
+    "worst_day_pct": -1.15,
+    "n_grid_days": 1757,
+    "window": "2020-01-02 -> 2026-12-29",
+    "avg_hold_calendar_days": 41,
+    "by_year": {
+     "2020": {
+      "n": 216,
+      "win_rate_pct": 63.9,
+      "avg_ret_pct": 4.28
+     },
+     "2021": {
+      "n": 218,
+      "win_rate_pct": 68.8,
+      "avg_ret_pct": 3.49
+     },
+     "2022": {
+      "n": 166,
+      "win_rate_pct": 38.6,
+      "avg_ret_pct": -2.56
+     },
+     "2023": {
+      "n": 185,
+      "win_rate_pct": 64.3,
+      "avg_ret_pct": 2.25
+     },
+     "2024": {
+      "n": 215,
+      "win_rate_pct": 70.2,
+      "avg_ret_pct": 3.15
+     },
+     "2025": {
+      "n": 192,
+      "win_rate_pct": 58.3,
+      "avg_ret_pct": 1.21
+     },
+     "2026": {
+      "n": 151,
+      "win_rate_pct": 57.6,
+      "avg_ret_pct": 1.05
+     }
+    }
+   },
+   "xlf_buyhold": {
+    "sharpe_annualized": 0.546,
+    "cagr_pct": 10.78,
+    "total_return_pct": 104.7,
+    "max_drawdown_pct": 42.86
+   }
+  },
+  "reversion": {
+   "track": "reversion",
+   "theta_sigma": 1.5,
+   "head": "ev_gbdt_huber",
+   "fire_rule": {
+    "fired_pct_of_candidates": 93.5,
+    "slots_used": 35,
+    "n_trades": 834,
+    "win_rate_pct": 62.9,
+    "avg_net_ret_pct": 2.046,
+    "median_net_ret_pct": 4.997,
+    "std_net_ret_pct": 10.07,
+    "avg_win_pct": 8.53,
+    "avg_loss_pct": -8.97,
+    "worst_trade_pct": -27.3,
+    "best_trade_pct": 39.31,
+    "t_stat_per_trade": 5.87,
+    "sharpe_annualized": 2.211,
+    "sortino_annualized": 1.901,
+    "cagr_pct": 5.45,
+    "total_return_pct": 44.51,
+    "max_drawdown_pct": 15.41,
+    "best_day_pct": 0.77,
+    "worst_day_pct": -1.47,
+    "n_grid_days": 1744,
+    "window": "2020-01-02 -> 2026-12-09",
+    "avg_hold_calendar_days": 35,
+    "by_year": {
+     "2020": {
+      "n": 120,
+      "win_rate_pct": 61.7,
+      "avg_ret_pct": 2.58
+     },
+     "2021": {
+      "n": 137,
+      "win_rate_pct": 78.8,
+      "avg_ret_pct": 5.2
+     },
+     "2022": {
+      "n": 150,
+      "win_rate_pct": 55.3,
+      "avg_ret_pct": 0.35
+     },
+     "2023": {
+      "n": 98,
+      "win_rate_pct": 60.2,
+      "avg_ret_pct": 1.84
+     },
+     "2024": {
+      "n": 112,
+      "win_rate_pct": 71.4,
+      "avg_ret_pct": 3.86
+     },
+     "2025": {
+      "n": 120,
+      "win_rate_pct": 59.2,
+      "avg_ret_pct": 0.4
+     },
+     "2026": {
+      "n": 97,
+      "win_rate_pct": 51.5,
+      "avg_ret_pct": -0.3
+     }
+    }
+   },
+   "all_candidates": {
+    "fired_pct_of_candidates": 100.0,
+    "slots_used": 35,
+    "n_trades": 892,
+    "win_rate_pct": 63.6,
+    "avg_net_ret_pct": 2.36,
+    "median_net_ret_pct": 5.088,
+    "std_net_ret_pct": 10.4,
+    "avg_win_pct": 8.85,
+    "avg_loss_pct": -8.96,
+    "worst_trade_pct": -27.3,
+    "best_trade_pct": 43.16,
+    "t_stat_per_trade": 6.78,
+    "sharpe_annualized": 2.595,
+    "sortino_annualized": 2.14,
+    "cagr_pct": 6.94,
+    "total_return_pct": 59.26,
+    "max_drawdown_pct": 16.56,
+    "best_day_pct": 0.81,
+    "worst_day_pct": -1.69,
+    "n_grid_days": 1744,
+    "window": "2020-01-02 -> 2026-12-09",
+    "avg_hold_calendar_days": 35,
+    "by_year": {
+     "2020": {
+      "n": 131,
+      "win_rate_pct": 63.4,
+      "avg_ret_pct": 3.59
+     },
+     "2021": {
+      "n": 137,
+      "win_rate_pct": 78.8,
+      "avg_ret_pct": 5.2
+     },
+     "2022": {
+      "n": 157,
+      "win_rate_pct": 54.8,
+      "avg_ret_pct": 0.37
+     },
+     "2023": {
+      "n": 102,
+      "win_rate_pct": 59.8,
+      "avg_ret_pct": 1.76
+     },
+     "2024": {
+      "n": 120,
+      "win_rate_pct": 73.3,
+      "avg_ret_pct": 4.16
+     },
+     "2025": {
+      "n": 137,
+      "win_rate_pct": 62.0,
+      "avg_ret_pct": 1.5
+     },
+     "2026": {
+      "n": 108,
+      "win_rate_pct": 51.9,
+      "avg_ret_pct": -0.18
+     }
+    }
+   },
+   "xlf_buyhold": {
+    "sharpe_annualized": 0.549,
+    "cagr_pct": 10.88,
+    "total_return_pct": 104.74,
+    "max_drawdown_pct": 42.86
+   }
+  }
+ }
+}

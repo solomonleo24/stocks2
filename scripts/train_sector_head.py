@@ -56,6 +56,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 MODELS_DIR = ROOT / "src" / "signals" / "models"
+ARTIFACT_DIR: Path = MODELS_DIR          # overridable via --artifact-dir (experiments)
+NO_REGISTRY_UPDATE: bool = False         # experiments write experiment_registry.json instead
 BUILD_CACHE = ROOT / "data" / "models" / "setup_datasets" / "sector_builds"
 TRAIN_END = pd.Timestamp("2024-01-01")          # TEST_START of record; keep frozen unless told otherwise
 HORIZON, LOOKBACK_BARS = 40, 50                 # dataset protocol of record
@@ -246,8 +248,8 @@ def train_track(sector: str, track: str, theta: float, head: str, p: dict, featu
                              "bench_etf_note": "market-relative features built against the registry benchmark ETF",
                              "n_rows_train": int(len(tr_ix)), "trained_utc": pd.Timestamp.utcnow().isoformat(),
                              "trainer": "scripts/train_sector_head.py"}}
-    MODELS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(MODELS_DIR / art_name, "wb") as f:
+    ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+    with open(ARTIFACT_DIR / art_name, "wb") as f:
         pickle.dump(payload, f)
     te_stats = {}
     if len(te_ix):
@@ -264,8 +266,13 @@ def train_track(sector: str, track: str, theta: float, head: str, p: dict, featu
 
 def update_registry(sector: str, track: str, theta: float, bench_etf: str, universe: list[str],
                     row: dict, n_rows_train: int) -> None:
-    """Merge this run's track entry into registry.json (idempotent per sector.track key)."""
-    reg_p = MODELS_DIR / "registry.json"
+    """Merge this run's track entry into registry.json (idempotent per sector.track key).
+
+    With NO_REGISTRY_UPDATE set (experiment mode), the committed registry.json is left
+    untouched and <artifact-dir>/experiment_registry.json receives the merged rows instead.
+    """
+    reg_p = ((ARTIFACT_DIR / "experiment_registry.json") if NO_REGISTRY_UPDATE
+             else (MODELS_DIR / "registry.json"))
     reg = json.loads(reg_p.read_text()) if reg_p.exists() else {"sectors": {}}
     sec = reg["sectors"].setdefault(sector, {"benchmark_etf": bench_etf, "universe": universe})
     sec.update(benchmark_etf=bench_etf, universe=list(universe))
@@ -273,6 +280,7 @@ def update_registry(sector: str, track: str, theta: float, bench_etf: str, unive
     tmeta.clear()
     fp = row.get("spec_fingerprint") or {}
     tmeta.update({
+        "train_end": str(TRAIN_END.date()),
         "spec": {"name": fp.get("name"), "threshold_sigma": theta,
                  "side": fp.get("side"), "z_col": fp.get("z_col", "z_20")},
         "feature_set": f"{row['n_features']}-col build",
@@ -285,6 +293,7 @@ def update_registry(sector: str, track: str, theta: float, bench_etf: str, unive
 
 
 def main(argv=None) -> int:
+    global TRAIN_END, ARTIFACT_DIR, NO_REGISTRY_UPDATE
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--sector", required=True, help="registry sector key, e.g. mega_cap_tech / financials")
     ap.add_argument("--universe", nargs="+", required=True, help="tickers in this sector's model universe")
@@ -295,10 +304,24 @@ def main(argv=None) -> int:
     ap.add_argument("--head", default="ev_gbdt_huber", choices=["ev_gbdt_huber", "ev_ridge"])
     ap.add_argument("--feature-json", default=None, help="optional pruning report path (uses kept_cols)")
     ap.add_argument("--force-rebuild", action="store_true", help="ignore cached dataset builds")
+    ap.add_argument("--train-end", default=None,
+                    help=f"TRAIN/TEST boundary YYYY-MM-DD (default: frozen protocol date {TRAIN_END.date()}); "
+                         "experiments may move it, production must not")
+    ap.add_argument("--artifact-dir", default=str(MODELS_DIR),
+                    help="where artifacts + train report are written (default: committed models dir)")
+    ap.add_argument("--no-registry-update", action="store_true",
+                    help="experiment mode: leave registry.json alone and write <artifact-dir>/"
+                         "experiment_registry.json instead")
     args = ap.parse_args(argv)
 
+    if args.train_end:
+        TRAIN_END = pd.Timestamp(args.train_end)
+    ARTIFACT_DIR = Path(args.artifact_dir).resolve()
+    NO_REGISTRY_UPDATE = bool(args.no_registry_update)
     feature_json = json.loads(Path(args.feature_json).read_text()) if args.feature_json else None
-    summary: dict[str, Any] = {"sector": args.sector, "benchmark_etf": args.benchmark, "tracks": {}}
+    print(f"[cfg  ] TRAIN_END={TRAIN_END.date()} artifact_dir={ARTIFACT_DIR} no_registry={NO_REGISTRY_UPDATE}")
+    summary: dict[str, Any] = {"sector": args.sector, "benchmark_etf": args.benchmark,
+                               "train_end": str(TRAIN_END.date()), "tracks": {}}
     for track in args.tracks:
         theta = args.theta_mom if track == "momentum" else args.theta_rev
         blob = build_sector_dataset(args.sector, track, theta, [t.upper() for t in args.universe],
@@ -308,9 +331,13 @@ def main(argv=None) -> int:
                         [t.upper() for t in args.universe], row, blob["meta"]["n_rows"])
         summary["tracks"][track] = row
 
-    out_p = MODELS_DIR / f"train_report_{args.sector}_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.json"
+    out_p = ARTIFACT_DIR / f"train_report_{args.sector}_{pd.Timestamp.now().strftime('%Y%m%d_%H%M%S')}.json"
     out_p.write_text(json.dumps(summary, indent=1, default=str))
-    print(f"\n[saved] {out_p.relative_to(ROOT)}")
+    try:
+        loc = out_p.relative_to(ROOT)
+    except ValueError:
+        loc = out_p
+    print(f"\n[saved] {loc}")
     return 0
 
 
